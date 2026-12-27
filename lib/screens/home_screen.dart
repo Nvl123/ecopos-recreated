@@ -1,0 +1,374 @@
+import 'package:flutter/material.dart';
+
+import '../models.dart';
+import '../state.dart';
+import '../theme.dart';
+import '../utils/format.dart';
+import '../widgets/artwork.dart';
+import '../widgets/common.dart';
+import 'add_transaction_screen.dart';
+
+/// Home tab: shortcut buttons, new order card and active cart section.
+class HomeScreen extends StatelessWidget {
+  const HomeScreen({super.key, required this.onOpenTab});
+
+  final ValueChanged<int> onOpenTab;
+
+  void _openOrder(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const AddTransactionScreen()),
+    );
+  }
+
+  Future<void> _openIncomeInfo(BuildContext context) async {
+    final openReport = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Pendapatan'),
+        content: const Text(
+          'Ringkasan pendapatan dapat dilihat di tab Laporan.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(
+              'Tutup',
+              style: ecoText(
+                size: 14.5,
+                weight: FontWeight.w700,
+                color: EcoColors.text,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(
+              'Lihat Laporan',
+              style: ecoText(
+                size: 14.5,
+                weight: FontWeight.w700,
+                color: EcoColors.greenDeep,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (openReport == true && context.mounted) {
+      onOpenTab(3);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = EcoScope.of(context);
+
+    return ColoredBox(
+      color: EcoColors.bg,
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14.5, 16, 14.5, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(left: 1.5),
+                    child: EcoLogo(width: 92),
+                  ),
+                  const SizedBox(height: 19),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _HomeShortcutButton(
+                          label: 'Pengeluaran',
+                          icon: Icons.receipt_long_rounded,
+                          backgroundColor: EcoColors.red,
+                          foregroundColor: EcoColors.redText,
+                          onTap: () => showEcoInfoDialog(
+                            context,
+                            title: 'Pengeluaran',
+                            message:
+                                'Pencatatan pengeluaran belum tersedia pada demo UI ini.',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 11),
+                      Expanded(
+                        child: _HomeShortcutButton(
+                          label: 'Pendapatan',
+                          icon: Icons.monetization_on_rounded,
+                          backgroundColor: EcoColors.header,
+                          foregroundColor: const Color(0xFF1E5C16),
+                          onTap: () => _openIncomeInfo(context),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  _NewOrderCard(onTap: () => _openOrder(context)),
+                ],
+              ),
+            ),
+            const SizedBox(height: 15),
+            _ActiveCartSection(
+              cartCount: state.cartCount,
+              cartTotal: state.cartTotal,
+              items: state.cart,
+              onResume: () => _openOrder(context),
+            ),
+            const SizedBox(height: 28),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HomeShortcutButton extends StatelessWidget {
+  const _HomeShortcutButton({
+    required this.label,
+    required this.icon,
+    required this.backgroundColor,
+    required this.foregroundColor,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color backgroundColor;
+  final Color foregroundColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: backgroundColor,
+      borderRadius: BorderRadius.circular(6),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: SizedBox(
+          height: 42,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 21, color: foregroundColor),
+              const SizedBox(width: 10),
+              Text(
+                label,
+                style: ecoText(
+                  size: 15.5,
+                  weight: FontWeight.w700,
+                  color: foregroundColor,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NewOrderCard extends StatelessWidget {
+  const _NewOrderCard({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: EcoColors.blue,
+      borderRadius: BorderRadius.circular(6),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: SizedBox(
+          height: 70,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.add_shopping_cart_rounded,
+                  size: 26,
+                  color: EcoColors.blueDark,
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Pesanan Baru',
+                        style: ecoText(
+                          size: 17,
+                          weight: FontWeight.w700,
+                          color: EcoColors.blueDark,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Buat transaksi baru dengan produk',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: ecoText(
+                          size: 12.5,
+                          color: EcoColors.blueDark.withValues(alpha: 0.92),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ActiveCartSection extends StatelessWidget {
+  const _ActiveCartSection({
+    required this.cartCount,
+    required this.cartTotal,
+    required this.items,
+    required this.onResume,
+  });
+
+  final int cartCount;
+  final int cartTotal;
+  final List<CartItem> items;
+  final VoidCallback onResume;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasItems = items.isNotEmpty;
+    return Container(
+      width: double.infinity,
+      constraints: const BoxConstraints(minHeight: 179),
+      color: EcoColors.blueLight,
+      padding: const EdgeInsets.fromLTRB(15, 14, 15, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'KERANJANG AKTIF',
+            style: ecoText(
+              size: 20,
+              weight: FontWeight.w700,
+              color: EcoColors.blueGray,
+            ),
+          ),
+          if (!hasItems) ...[
+            const SizedBox(height: 14),
+            const Center(
+              child: Icon(
+                Icons.shopping_bag_rounded,
+                size: 38,
+                color: Color(0xFF6F6F6F),
+              ),
+            ),
+            const SizedBox(height: 15),
+            Center(
+              child: Text(
+                'Tidak ada keranjang yang aktif',
+                style: ecoText(size: 15, color: EcoColors.blueGray),
+              ),
+            ),
+            const SizedBox(height: 22),
+          ] else ...[
+            const SizedBox(height: 10),
+            Material(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: onResume,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: EcoColors.greenPale,
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                        alignment: Alignment.center,
+                        child: const Icon(
+                          Icons.shopping_bag_rounded,
+                          size: 24,
+                          color: EcoColors.greenDeep,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '$cartCount item di keranjang',
+                              style: ecoText(
+                                size: 14.5,
+                                weight: FontWeight.w700,
+                                color: const Color(0xFF666666),
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              'Total ${formatRupiah(cartTotal)}',
+                              style: ecoText(
+                                size: 13,
+                                weight: FontWeight.w700,
+                                color: EcoColors.cyan,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              _itemsSummary(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: ecoText(
+                                size: 12,
+                                color: EcoColors.textSoft,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      const Icon(
+                        Icons.arrow_forward_rounded,
+                        size: 24,
+                        color: EcoColors.blueGray,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+          ],
+        ],
+      ),
+    );
+  }
+
+  String _itemsSummary() {
+    final names = items
+        .take(2)
+        .map((item) => '${item.qty} ${item.product.name}')
+        .join(', ');
+    final remaining = items.length - 2;
+    return remaining > 0 ? '$names +$remaining lainnya' : names;
+  }
+}

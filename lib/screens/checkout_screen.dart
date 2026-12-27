@@ -1,0 +1,911 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../models.dart';
+import '../state.dart';
+import '../theme.dart';
+import '../utils/format.dart';
+import '../widgets/common.dart';
+import 'success_screen.dart';
+
+/// Rincian / checkout screen with Produk, Rincian, and Pembayaran tabs.
+class CheckoutScreen extends StatefulWidget {
+  const CheckoutScreen({super.key});
+
+  @override
+  State<CheckoutScreen> createState() => _CheckoutScreenState();
+}
+
+class _CheckoutScreenState extends State<CheckoutScreen> {
+  int _tab = 0;
+  final TextEditingController _noteController = TextEditingController();
+  final TextEditingController _invoiceController = TextEditingController();
+  late final TextEditingController _paidController;
+  late int _paid;
+  bool _initialized = false;
+  bool _printNote = true;
+  bool _manualInvoice = false;
+  bool _scheduleEnabled = false;
+  bool _submitting = false;
+  String _customer = 'Tidak ada';
+  String _method = 'Cash';
+
+  static const List<int> _percents = [0, 25, 50, 100];
+  static const List<String> _methods = [
+    'Cash',
+    'QRIS',
+    'Transfer Bank',
+    'Kartu Debit',
+  ];
+  static const List<String> _customers = [
+    'Tidak ada',
+    'Pelanggan Umum',
+    'Ibu Sari',
+    'Pak Bardi',
+  ];
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_initialized) {
+      _initialized = true;
+      final total = EcoScope.read(context).cartTotal;
+      _paid = total;
+      _paidController = TextEditingController(text: formatNumber(total));
+    }
+  }
+
+  @override
+  void dispose() {
+    _noteController.dispose();
+    _invoiceController.dispose();
+    _paidController.dispose();
+    super.dispose();
+  }
+
+  void _setPaid(int value) {
+    setState(() {
+      _paid = value;
+      _paidController.text = formatNumber(value);
+      _paidController.selection = TextSelection.collapsed(
+        offset: _paidController.text.length,
+      );
+    });
+  }
+
+  Future<void> _pickMethod() async {
+    final picked = await _pickFromList(
+      title: 'Jenis Pembayaran',
+      options: _methods,
+      selected: _method,
+    );
+    if (picked != null && mounted) setState(() => _method = picked);
+  }
+
+  Future<void> _pickCustomer() async {
+    final picked = await _pickFromList(
+      title: 'Pelanggan',
+      options: _customers,
+      selected: _customer,
+    );
+    if (picked != null && mounted) setState(() => _customer = picked);
+  }
+
+  Future<String?> _pickFromList({
+    required String title,
+    required List<String> options,
+    required String selected,
+  }) {
+    return showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => EcoSheetShell(
+        padding: const EdgeInsets.fromLTRB(18, 2, 18, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: ecoText(
+                size: 17,
+                weight: FontWeight.w700,
+                color: const Color(0xFF4D4D4D),
+              ),
+            ),
+            const SizedBox(height: 6),
+            for (final option in options)
+              ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  option == selected
+                      ? Icons.radio_button_checked_rounded
+                      : Icons.radio_button_off_rounded,
+                  color: option == selected
+                      ? EcoColors.greenDeep
+                      : EcoColors.textSoft,
+                ),
+                title: Text(
+                  option,
+                  style: ecoText(
+                    size: 14.5,
+                    weight:
+                        option == selected ? FontWeight.w700 : FontWeight.w400,
+                    color: EcoColors.textDark,
+                  ),
+                ),
+                onTap: () => Navigator.of(ctx).pop(option),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _notYet(String feature) {
+    showEcoSnack(context, 'Fitur $feature belum tersedia pada demo UI ini');
+  }
+
+  void _pay() {
+    if (_submitting) return;
+    final state = EcoScope.read(context);
+    if (!state.hasCartItems) {
+      showEcoSnack(context, 'Keranjang masih kosong');
+      return;
+    }
+    final total = state.cartTotal;
+    if (_paid < total) {
+      setState(() => _tab = 2);
+      showEcoSnack(
+        context,
+        'Total dibayar kurang dari ${formatRupiah(total)}',
+      );
+      return;
+    }
+    setState(() => _submitting = true);
+    final trx = state.addTransaction(
+      paid: _paid,
+      method: _method,
+      note: _noteController.text.trim(),
+      printNote: _printNote,
+      customer: _customer,
+      manualInvoice: _manualInvoice ? _invoiceController.text : null,
+    );
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => SuccessScreen(transaction: trx)),
+      (route) => route.isFirst,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = EcoScope.of(context);
+    final total = state.cartTotal;
+
+    return EcoScaffold(
+      header: ColoredBox(
+        color: EcoColors.header,
+        child: Column(
+          children: [
+            EcoAppBar(
+              title: 'Rincian',
+              leading: EcoIconButton(
+                icon: Icons.arrow_back_rounded,
+                tooltip: 'Kembali',
+                onTap: () => Navigator.of(context).maybePop(),
+              ),
+              actions: [
+                EcoIconButton(
+                  icon: Icons.save_rounded,
+                  tooltip: 'Simpan draft',
+                  onTap: () => showEcoSnack(
+                    context,
+                    'Draft transaksi disimpan (demo)',
+                  ),
+                ),
+              ],
+            ),
+            EcoTabBar(
+              selected: _tab,
+              onChanged: (index) => setState(() => _tab = index),
+              items: const [
+                EcoTabItem(label: 'PRODUK', icon: Icons.inventory_2_rounded),
+                EcoTabItem(label: 'RINCIAN', icon: Icons.description_rounded),
+                EcoTabItem(
+                  label: 'PEMBAYARAN',
+                  icon: Icons.credit_card_rounded,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      bottom: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+        child: EcoPillButton(
+          label: 'BAYAR LUNAS',
+          onTap: state.hasCartItems ? _pay : null,
+        ),
+      ),
+      body: !state.hasCartItems
+          ? EcoEmptyPlaceholder(
+              icon: Icons.remove_shopping_cart_rounded,
+              title: 'Keranjang kosong',
+              message: 'Tambahkan produk terlebih dahulu untuk membuat transaksi.',
+              action: TextButton(
+                onPressed: () => Navigator.of(context).maybePop(),
+                child: Text(
+                  'Kembali',
+                  style: ecoText(
+                    size: 14.5,
+                    weight: FontWeight.w700,
+                    color: EcoColors.greenDeep,
+                  ),
+                ),
+              ),
+            )
+          : IndexedStack(
+              index: _tab,
+              children: [
+                _buildProdukTab(state.cart),
+                _buildRincianTab(state),
+                _buildPembayaranTab(total),
+              ],
+            ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Tab 1: Produk
+  // ---------------------------------------------------------------------------
+  Widget _buildProdukTab(List<CartItem> items) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(14, 11, 14, 28),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.fromLTRB(12, 13, 12, 14),
+            decoration: BoxDecoration(
+              color: EcoColors.beige,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: EcoColors.beigeBorder, width: 0.8),
+            ),
+            child: Column(
+              children: [
+                for (var i = 0; i < items.length; i++)
+                  Padding(
+                    padding: EdgeInsets.only(bottom: i == items.length - 1 ? 0 : 11),
+                    child: _CheckoutItemRow(item: items[i]),
+                  ),
+                const SizedBox(height: 6),
+                const DashedDivider(color: Color(0xFFC4B1A2)),
+                const SizedBox(height: 12),
+                _TotalRow(
+                  label: 'Subtotal',
+                  value: formatRupiah(
+                    items.fold<int>(0, (sum, item) => sum + item.subtotal),
+                  ),
+                  labelSize: 15.5,
+                  valueSize: 15.5,
+                  labelWeight: FontWeight.w400,
+                  valueWeight: FontWeight.w700,
+                ),
+                const SizedBox(height: 12),
+                _TotalRow(
+                  label: 'Total Akhir',
+                  value: formatRupiah(
+                    items.fold<int>(0, (sum, item) => sum + item.subtotal),
+                  ),
+                  labelSize: 18.5,
+                  valueSize: 20,
+                  labelWeight: FontWeight.w400,
+                  valueWeight: FontWeight.w700,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 42),
+          EcoActionRow(
+            children: [
+              EcoActionTile(
+                icon: Icons.local_shipping_rounded,
+                label: 'Pengiriman',
+                labelSize: 14.5,
+                onTap: () => _notYet('Pengiriman'),
+              ),
+              EcoActionTile(
+                icon: Icons.local_offer_rounded,
+                label: 'Diskon',
+                labelSize: 14.5,
+                onTap: () => _notYet('Diskon'),
+              ),
+              EcoActionTile(
+                icon: Icons.volunteer_activism_rounded,
+                label: 'Layanan',
+                labelSize: 14.5,
+                onTap: () => _notYet('Layanan'),
+              ),
+              EcoActionTile(
+                icon: Icons.account_balance_rounded,
+                label: 'Pajak',
+                labelSize: 14.5,
+                onTap: () => _notYet('Pajak'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Tab 2: Rincian
+  // ---------------------------------------------------------------------------
+  Widget _buildRincianTab(EcoState state) {
+    final now = DateTime.now();
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 28),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _LabeledSwitchRow(
+            label: 'Atur tanggal dan waktu',
+            value: _scheduleEnabled,
+            onChanged: (value) => setState(() => _scheduleEnabled = value),
+          ),
+          if (_scheduleEnabled)
+            Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 4),
+              child: _OutlinedField(
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.event_rounded,
+                      size: 22,
+                      color: Color(0xFF757575),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        '${formatTanggal(now)} · ${formatJamMenit(now)}',
+                        style: ecoText(size: 14.5, color: EcoColors.text),
+                      ),
+                    ),
+                    Text(
+                      'Ubah',
+                      style: ecoText(
+                        size: 13,
+                        weight: FontWeight.w700,
+                        color: EcoColors.greenDeep,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          const SizedBox(height: 5),
+          Text(
+            'Catatan (Opsional)',
+            style: ecoText(
+              size: 15,
+              weight: FontWeight.w700,
+              color: const Color(0xFF666666),
+            ),
+          ),
+          const SizedBox(height: 6),
+          _OutlinedField(
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.sticky_note_2_rounded,
+                  size: 22,
+                  color: Color(0xFF757575),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextField(
+                    controller: _noteController,
+                    style: ecoText(size: 15, color: EcoColors.textDark),
+                    cursorColor: EcoColors.greenDeep,
+                    textInputAction: TextInputAction.done,
+                    decoration: const InputDecoration(
+                      isCollapsed: true,
+                      border: InputBorder.none,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() => _printNote = !_printNote),
+            child: Row(
+              children: [
+                _RoundCheckbox(value: _printNote),
+                const SizedBox(width: 11),
+                Text(
+                  'Cetak catatan pada struk',
+                  style: ecoText(
+                    size: 13.5,
+                    weight: FontWeight.w700,
+                    color: const Color(0xFF5F6F8C),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 17),
+          Text(
+            'Pelanggan',
+            style: ecoText(
+              size: 15,
+              weight: FontWeight.w700,
+              color: const Color(0xFF666666),
+            ),
+          ),
+          const SizedBox(height: 6),
+          _OutlinedField(
+            onTap: _pickCustomer,
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.person_rounded,
+                  size: 22,
+                  color: Color(0xFF757575),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    _customer,
+                    style: ecoText(size: 16, color: EcoColors.text),
+                  ),
+                ),
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 25,
+                  color: Color(0xFF666666),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 15),
+          _LabeledSwitchRow(
+            label: 'Nomor invoice manual',
+            value: _manualInvoice,
+            onChanged: (value) => setState(() => _manualInvoice = value),
+          ),
+          if (_manualInvoice) ...[
+            const SizedBox(height: 4),
+            _OutlinedField(
+              child: TextField(
+                controller: _invoiceController,
+                style: ecoText(size: 14.5, color: EcoColors.textDark),
+                cursorColor: EcoColors.greenDeep,
+                textCapitalization: TextCapitalization.characters,
+                decoration: InputDecoration(
+                  isCollapsed: true,
+                  border: InputBorder.none,
+                  hintText: 'IN/20261227/TXK-XXX',
+                  hintStyle:
+                      ecoText(size: 14.5, color: const Color(0xFFADADAD)),
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 14),
+          Text(
+            'Nomor Antrian',
+            style: ecoText(
+              size: 15,
+              weight: FontWeight.w700,
+              color: const Color(0xFF666666),
+            ),
+          ),
+          const SizedBox(height: 7),
+          Text(
+            state.queueEnabled ? 'A-001' : '-',
+            style: ecoText(size: 15, color: EcoColors.text),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Tab 3: Pembayaran
+  // ---------------------------------------------------------------------------
+  Widget _buildPembayaranTab(int total) {
+    final change = _paid > total ? _paid - total : 0;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(14, 17, 14, 28),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+            decoration: BoxDecoration(
+              color: EcoColors.beige,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: EcoColors.beigeBorder, width: 0.8),
+            ),
+            child: Column(
+              children: [
+                _TotalRow(
+                  label: 'Total Akhir',
+                  value: formatRupiah(total),
+                  labelSize: 14.5,
+                  valueSize: 14.5,
+                  labelWeight: FontWeight.w400,
+                  valueWeight: FontWeight.w700,
+                ),
+                const SizedBox(height: 14),
+                _TotalRow(
+                  label: 'Pembayaran',
+                  value: formatRupiah(_paid),
+                  labelSize: 14.5,
+                  valueSize: 14.5,
+                  labelWeight: FontWeight.w400,
+                  valueWeight: FontWeight.w700,
+                ),
+                const SizedBox(height: 14),
+                _TotalRow(
+                  label: 'Kembali',
+                  value: formatRupiah(change),
+                  labelSize: 14.5,
+                  valueSize: 14.5,
+                  labelWeight: FontWeight.w400,
+                  valueWeight: FontWeight.w700,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Jenis Pembayaran',
+            style: ecoText(
+              size: 15,
+              weight: FontWeight.w700,
+              color: const Color(0xFF666666),
+            ),
+          ),
+          const SizedBox(height: 8),
+          _OutlinedField(
+            onTap: _pickMethod,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _method,
+                    style: ecoText(size: 16, color: EcoColors.text),
+                  ),
+                ),
+                const Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  size: 26,
+                  color: Color(0xFF666666),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'Total Dibayar',
+            style: ecoText(
+              size: 15,
+              weight: FontWeight.w700,
+              color: const Color(0xFF666666),
+            ),
+          ),
+          const SizedBox(height: 8),
+          _OutlinedField(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Text(
+                  'Rp',
+                  style: ecoText(
+                    size: 16,
+                    weight: FontWeight.w700,
+                    color: EcoColors.text,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextField(
+                    controller: _paidController,
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                      LengthLimitingTextInputFormatter(13),
+                    ],
+                    onChanged: (value) {
+                      setState(() => _paid = parseFormattedInt(value));
+                    },
+                    style: ecoText(size: 16, color: EcoColors.text),
+                    cursorColor: EcoColors.greenDeep,
+                    decoration: const InputDecoration(
+                      isCollapsed: true,
+                      border: InputBorder.none,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              for (var i = 0; i < _percents.length; i++) ...[
+                if (i > 0) const SizedBox(width: 9),
+                Expanded(
+                  child: _PercentButton(
+                    label: '${_percents[i]}%',
+                    onTap: () {
+                      final percent = _percents[i];
+                      final value = percent == 100
+                          ? total
+                          : (total * percent / 100).round();
+                      _setPaid(value);
+                    },
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CheckoutItemRow extends StatelessWidget {
+  const _CheckoutItemRow({required this.item});
+
+  final CartItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    const brown = EcoColors.brown;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                item.product.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: ecoText(
+                  size: 14.2,
+                  weight: FontWeight.w700,
+                  color: brown,
+                  height: 1.15,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                '${item.product.category} \u00B7 ${formatRupiah(item.product.price)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: ecoText(
+                  size: 12.2,
+                  color: brown.withValues(alpha: 0.95),
+                  height: 1.15,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 2),
+        SizedBox(
+          width: 50,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Text(
+              item.qtyLabel,
+              textAlign: TextAlign.center,
+              style: ecoText(
+                size: 13.5,
+                weight: FontWeight.w700,
+                color: brown,
+                height: 1.15,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 2),
+        SizedBox(
+          width: 88,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Text(
+              formatRupiah(item.subtotal),
+              textAlign: TextAlign.right,
+              style: ecoText(
+                size: 14.2,
+                weight: FontWeight.w700,
+                color: brown,
+                height: 1.15,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TotalRow extends StatelessWidget {
+  const _TotalRow({
+    required this.label,
+    required this.value,
+    required this.labelSize,
+    required this.valueSize,
+    required this.labelWeight,
+    required this.valueWeight,
+  });
+
+  final String label;
+  final String value;
+  final double labelSize;
+  final double valueSize;
+  final FontWeight labelWeight;
+  final FontWeight valueWeight;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: ecoText(
+              size: labelSize,
+              weight: labelWeight,
+              color: EcoColors.brown,
+              height: 1.12,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          value,
+          style: ecoText(
+            size: valueSize,
+            weight: valueWeight,
+            color: EcoColors.brown,
+            height: 1.12,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _OutlinedField extends StatelessWidget {
+  const _OutlinedField({required this.child, this.onTap});
+
+  final Widget child;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final content = Container(
+      height: 47,
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: const Color(0xFFC6C6C6), width: 1.1),
+      ),
+      child: child,
+    );
+    if (onTap == null) return content;
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(24),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(onTap: onTap, child: content),
+    );
+  }
+}
+
+class _RoundCheckbox extends StatelessWidget {
+  const _RoundCheckbox({required this.value});
+
+  final bool value;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 140),
+      width: 22,
+      height: 22,
+      decoration: BoxDecoration(
+        color: value ? EcoColors.blue : Colors.transparent,
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: value ? EcoColors.blue : const Color(0xFF9FB3DD),
+          width: 1.6,
+        ),
+      ),
+      alignment: Alignment.center,
+      child: value
+          ? const Icon(Icons.check_rounded, size: 16, color: Colors.white)
+          : null,
+    );
+  }
+}
+
+class _LabeledSwitchRow extends StatelessWidget {
+  const _LabeledSwitchRow({
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String label;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 34,
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: ecoText(
+                size: 15,
+                weight: FontWeight.w700,
+                color: const Color(0xFF666666),
+              ),
+            ),
+          ),
+          EcoSwitch(value: value, onChanged: onChanged),
+        ],
+      ),
+    );
+  }
+}
+
+class _PercentButton extends StatelessWidget {
+  const _PercentButton({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: EcoColors.header,
+      borderRadius: BorderRadius.circular(6),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          height: 32,
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: ecoText(
+              size: 14.5,
+              weight: FontWeight.w700,
+              color: const Color(0xFF285623),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
