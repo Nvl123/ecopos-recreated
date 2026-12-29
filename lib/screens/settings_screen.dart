@@ -3,10 +3,23 @@ import 'package:flutter/material.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'fee_calculation_screen.dart';
+import 'invoice_number_screen.dart';
+import 'queue_number_screen.dart';
+import 'receipt_settings_screen.dart';
 
-/// Pengaturan screen with sectioned settings rows and working switches.
+/// Pengaturan screen with sectioned settings rows and working sub-screens.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
+
+  static const List<String> _sortOptions = [
+    'Produk baru di atas',
+    'Produk baru di bawah',
+    'Nama A-Z',
+    'Nama Z-A',
+    'Harga terkecil',
+    'Harga termahal',
+  ];
 
   Future<String?> _pickOption(
     BuildContext context, {
@@ -56,6 +69,73 @@ class SettingsScreen extends StatelessWidget {
                 onTap: () => Navigator.of(ctx).pop(option),
               ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Future<String?> _pickSortOrder(BuildContext context, String selected) {
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 22, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(
+                    Icons.sort_rounded,
+                    size: 24,
+                    color: Color(0xFF757575),
+                  ),
+                  const SizedBox(width: 14),
+                  Text(
+                    'Urutkan',
+                    style: ecoText(
+                      size: 22,
+                      weight: FontWeight.w700,
+                      color: const Color(0xFF757575),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              for (final option in _sortOptions)
+                InkWell(
+                  borderRadius: BorderRadius.circular(6),
+                  onTap: () => Navigator.of(ctx).pop(option),
+                  child: SizedBox(
+                    height: 44,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            option,
+                            style: ecoText(
+                              size: 15.5,
+                              color: const Color(0xFF555555),
+                            ),
+                          ),
+                        ),
+                        if (option == selected)
+                          const Icon(
+                            Icons.check_rounded,
+                            size: 20,
+                            color: Color(0xFF757575),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -138,16 +218,7 @@ class SettingsScreen extends StatelessWidget {
             label: 'Urutkan',
             trailing: _ValueText(state.sortOrder),
             onTap: () async {
-              final picked = await _pickOption(
-                context,
-                title: 'Urutkan Produk',
-                options: const [
-                  'Produk baru di atas',
-                  'Produk lama di atas',
-                  'Nama A-Z',
-                ],
-                selected: state.sortOrder,
-              );
+              final picked = await _pickSortOrder(context, state.sortOrder);
               if (picked != null) {
                 state.setSetting(() => state.sortOrder = picked);
               }
@@ -167,42 +238,49 @@ class SettingsScreen extends StatelessWidget {
             icon: Icons.receipt_rounded,
             label: 'Struk',
             trailing: const _Chevron(),
-            onTap: () => showEcoInfoDialog(
-              context,
-              title: 'Struk',
-              message:
-                  'Pengaturan header, footer, dan ukuran kertas struk belum tersedia pada demo UI ini.',
-            ),
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const ReceiptSettingsScreen(),
+                ),
+              );
+            },
           ),
           _SettingsRow(
             icon: Icons.calculate_rounded,
             label: 'Perhitungan Biaya',
             trailing: const _Chevron(),
-            onTap: () => showEcoInfoDialog(
-              context,
-              title: 'Perhitungan Biaya',
-              message:
-                  'Pembulatan otomatis dan biaya layanan tambahan belum tersedia pada demo UI ini.',
-            ),
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const FeeCalculationScreen(),
+                ),
+              );
+            },
           ),
           _SettingsRow(
             icon: Icons.confirmation_number_rounded,
             label: 'Nomor Antrian',
             trailing: _ValueText(state.queueEnabled ? 'AKTIF' : 'MATI'),
-            onTap: () => state.setSetting(
-              () => state.queueEnabled = !state.queueEnabled,
-            ),
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const QueueNumberScreen(),
+                ),
+              );
+            },
           ),
           _SettingsRow(
             icon: Icons.numbers_rounded,
             label: 'Nomor Invoice',
             trailing: const _Chevron(),
-            onTap: () => showEcoInfoDialog(
-              context,
-              title: 'Nomor Invoice',
-              message:
-                  'Format otomatis: IN/YYYYMMDD/TXK-XXX.\nNomor invoice manual dapat diisi melalui tab Rincian saat checkout.',
-            ),
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const InvoiceNumberScreen(),
+                ),
+              );
+            },
           ),
           _SettingsRow(
             icon: Icons.visibility_off_rounded,
@@ -214,8 +292,8 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
           _SettingsRow(
-            icon: Icons.edit_note_rounded,
-            label: 'Pembatalan transaksi mengisi catatan',
+            icon: Icons.unarchive_rounded,
+            label: 'Pembatalan transaksi mengisi kembali stok',
             trailing: EcoSwitch(
               value: state.cancelFillsNote,
               onChanged: (value) =>

@@ -212,10 +212,82 @@ void main() {
     expect(find.text('KERANJANG'), findsOneWidget);
     expect(find.text('TRANSAKSI'), findsOneWidget);
     expect(find.text('Produk baru di atas'), findsOneWidget);
+    expect(
+      find.text('Pembatalan transaksi mengisi kembali stok'),
+      findsOneWidget,
+    );
     expect(find.text('MATI'), findsOneWidget);
+
+    // Urutkan dialog
+    await tester.tap(find.text('Urutkan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Produk baru di bawah'), findsOneWidget);
+    expect(find.text('Nama Z-A'), findsOneWidget);
+    expect(find.text('Harga terkecil'), findsOneWidget);
+    expect(find.text('Harga termahal'), findsOneWidget);
+    await tester.tap(find.text('Harga termahal'));
+    await tester.pumpAndSettle();
+    expect(find.text('Harga termahal'), findsOneWidget);
+    await tester.tap(find.text('Urutkan'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Produk baru di atas'));
+    await tester.pumpAndSettle();
+
+    // Struk 4-tab screen
+    await tester.tap(find.text('Struk'));
+    await tester.pumpAndSettle();
+    expect(find.text('UMUM'), findsOneWidget);
+    expect(find.text('Ukuran Teks'), findsOneWidget);
+    await tester.tap(find.text('LANJUT'));
+    await tester.pumpAndSettle();
+    expect(find.text('Logo Toko'), findsOneWidget);
+    await tester.tap(find.text('LANJUT'));
+    await tester.pumpAndSettle();
+    expect(find.text('Catatan Kaki'), findsOneWidget);
+    await tester.tap(find.text('LANJUT'));
+    await tester.pumpAndSettle();
+    expect(find.text('KENTANG GORENG'), findsOneWidget);
+    expect(find.text('Rp3.932,50'), findsNWidgets(2));
+    expect(find.text('SIMPAN'), findsOneWidget);
+    await tester.tap(find.text('SIMPAN'));
+    await tester.pumpAndSettle();
+    await _dismissSnack(tester);
+
+    // Perhitungan Biaya
+    await tester.tap(find.text('Perhitungan Biaya'));
+    await tester.pumpAndSettle();
+    expect(find.text('PENGIRIMAN'), findsOneWidget);
+    expect(find.text('LAYANAN'), findsOneWidget);
+    expect(find.text('PAJAK'), findsOneWidget);
+    expect(find.text('5%'), findsOneWidget);
+    expect(find.text('10%'), findsOneWidget);
+    expect(find.text('Inklusif'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+    await tester.pumpAndSettle();
+
+    // Nomor Antrian
     await tester.tap(find.text('Nomor Antrian'));
     await tester.pumpAndSettle();
+    expect(find.text('Aktifkan nomor antrian'), findsOneWidget);
+    expect(find.text('Jadwal Atur Ulang'), findsOneWidget);
+    expect(find.text('05.00'), findsOneWidget);
+    await tester.tap(find.byType(EcoSwitch));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('SIMPAN'));
+    await tester.pumpAndSettle();
     expect(find.text('AKTIF'), findsOneWidget);
+    await _dismissSnack(tester);
+
+    // Nomor Invoice
+    await tester.tap(find.text('Nomor Invoice'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bawaan'), findsOneWidget);
+    expect(find.text('EX/20201231/ABC-DEF'), findsOneWidget);
+    expect(find.text('IN/20201231/ABC-DEF'), findsOneWidget);
+    await tester.tap(find.text('SIMPAN'));
+    await tester.pumpAndSettle();
+    await _dismissSnack(tester);
+
     await tester.tap(find.byType(EcoSwitch).first);
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.arrow_back_rounded));

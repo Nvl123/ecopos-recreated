@@ -173,13 +173,29 @@ class EcoState extends ChangeNotifier {
   /// Catalogue ordered according to the "Urutkan" setting.
   List<Product> get sortedProducts {
     final list = [..._products];
-    if (sortOrder == 'Produk lama di atas') {
-      return list.reversed.toList();
+    switch (sortOrder) {
+      case 'Produk baru di bawah':
+      case 'Produk lama di atas':
+        return list.reversed.toList();
+      case 'Nama A-Z':
+        list.sort(
+          (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+        );
+        return list;
+      case 'Nama Z-A':
+        list.sort(
+          (a, b) => b.name.toLowerCase().compareTo(a.name.toLowerCase()),
+        );
+        return list;
+      case 'Harga terkecil':
+        list.sort((a, b) => a.price.compareTo(b.price));
+        return list;
+      case 'Harga termahal':
+        list.sort((a, b) => b.price.compareTo(a.price));
+        return list;
+      default:
+        return list;
     }
-    if (sortOrder == 'Nama A-Z') {
-      list.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-    }
-    return list;
   }
 
   void addProduct(Product product) {
@@ -377,6 +393,42 @@ class EcoState extends ChangeNotifier {
   String sortOrder = 'Produk baru di atas';
   DateTime lastBackup = DateTime(2026, 7, 16, 8, 44, 4);
   final String backupEmail = 'no5335vil@gmail.com';
+
+  // Struk settings
+  String receiptTextSize = 'Normal';
+  bool receiptCompactMode = false;
+  bool receiptPrintCustomerName = false;
+  bool receiptPrintCustomerPhone = false;
+  bool receiptPrintCustomerAddress = false;
+  String receiptStoreName = '';
+  String receiptStoreAddress1 = '';
+  String receiptStoreAddress2 = '';
+  String receiptStorePhone = '';
+  String receiptFooterNote = '';
+  String receiptFooterAlign = 'Tengah';
+  String receiptInvoiceStyle = 'Teks';
+  String receiptSignature = 'Kosong';
+  bool receiptShowPrintDate = true;
+  bool receiptShowTotalItems = false;
+
+  // Perhitungan Biaya settings
+  int shippingFee = 0;
+  bool includeShippingInTax = false;
+  int serviceFeePercent = 5;
+  bool includeServiceInTax = true;
+  int taxPercent = 10;
+  String taxName = 'Pajak';
+  bool countTaxAsIncome = false;
+  bool taxInclusive = false;
+
+  // Nomor Antrian settings
+  int nextQueueNumber = 1;
+  String queueResetSchedule = 'Harian';
+  int queueStartNumber = 1;
+  String queueResetTime = '05.00';
+
+  // Nomor Invoice settings
+  String invoiceType = 'Bawaan';
 
   void setSetting(VoidCallback update) {
     update();
