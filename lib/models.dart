@@ -170,3 +170,83 @@ class TransactionRecord {
     return '$h.$m';
   }
 }
+
+class Customer {
+  const Customer({
+    required this.id,
+    required this.name,
+    this.phone = '',
+    this.barcode = '',
+    this.email = '',
+    this.address = '',
+  });
+
+  final String id;
+  final String name;
+  final String phone;
+  final String barcode;
+  final String email;
+  final String address;
+
+  Customer copyWith({
+    String? id,
+    String? name,
+    String? phone,
+    String? barcode,
+    String? email,
+    String? address,
+  }) {
+    return Customer(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      phone: phone ?? this.phone,
+      barcode: barcode ?? this.barcode,
+      email: email ?? this.email,
+      address: address ?? this.address,
+    );
+  }
+}
+
+class DiscountItem {
+  const DiscountItem({
+    required this.id,
+    required this.name,
+    this.promoCode = '',
+    this.description = '',
+    this.isPercent = false,
+    this.value = 0,
+    this.restrictToProducts = false,
+    this.productIds = const [],
+  });
+
+  final String id;
+  final String name;
+  final String promoCode;
+  final String description;
+  final bool isPercent;
+  final int value;
+  final bool restrictToProducts;
+  final List<String> productIds;
+
+  DiscountItem copyWith({
+    String? id,
+    String? name,
+    String? promoCode,
+    String? description,
+    bool? isPercent,
+    int? value,
+    bool? restrictToProducts,
+    List<String>? productIds,
+  }) {
+    return DiscountItem(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      promoCode: promoCode ?? this.promoCode,
+      description: description ?? this.description,
+      isPercent: isPercent ?? this.isPercent,
+      value: value ?? this.value,
+      restrictToProducts: restrictToProducts ?? this.restrictToProducts,
+      productIds: productIds ?? this.productIds,
+    );
+  }
+}

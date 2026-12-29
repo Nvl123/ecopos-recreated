@@ -21,60 +21,65 @@ class SettingsScreen extends StatelessWidget {
     'Harga termahal',
   ];
 
-  Future<String?> _pickOption(
-    BuildContext context, {
-    required String title,
-    required List<String> options,
-    required String selected,
-  }) {
+  static const List<({String code, String name, String symbol})> _currencies = [
+    (code: 'USD', name: 'United States Dollar', symbol: r'$'),
+    (code: 'EUR', name: 'Euro', symbol: '€'),
+    (code: 'JPY', name: 'Japanese Yen', symbol: '¥'),
+    (code: 'GBP', name: 'British Pound', symbol: '£'),
+    (code: 'CNY', name: 'China Yuan Renminbi', symbol: '¥'),
+    (code: 'KRW', name: 'South Korea Won', symbol: '₩'),
+    (code: 'INR', name: 'Indian Rupee', symbol: '₹'),
+    (code: 'BRL', name: 'Brazil Real', symbol: r'R$'),
+    (code: 'IDR', name: 'Indonesia Rupiah', symbol: 'Rp'),
+    (code: 'PHP', name: 'Philippines Peso', symbol: '₱'),
+    (code: 'AFN', name: 'Afghanistan Afghani', symbol: '؋'),
+    (code: 'ALL', name: 'Albanian Lek', symbol: 'L'),
+    (code: 'SGD', name: 'Singapore Dollar', symbol: r'S$'),
+    (code: 'MYR', name: 'Malaysian Ringgit', symbol: 'RM'),
+    (code: 'THB', name: 'Thai Baht', symbol: '฿'),
+  ];
+
+  static const List<String> _themeOptions = ['Sistem', 'Terang', 'Gelap'];
+
+  Future<String?> _pickCurrency(BuildContext context, String selected) {
     return showModalBottomSheet<String>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => EcoSheetShell(
-        padding: const EdgeInsets.fromLTRB(18, 2, 18, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              title,
-              style: ecoText(
-                size: 17,
-                weight: FontWeight.w700,
-                color: const Color(0xFF4D4D4D),
-              ),
-            ),
-            const SizedBox(height: 6),
-            for (final option in options)
-              ListTile(
-                dense: true,
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(
-                  option == selected
-                      ? Icons.radio_button_checked_rounded
-                      : Icons.radio_button_off_rounded,
-                  color: option == selected
-                      ? EcoColors.greenDeep
-                      : EcoColors.textSoft,
-                ),
-                title: Text(
-                  option,
-                  style: ecoText(
-                    size: 14.5,
-                    weight:
-                        option == selected ? FontWeight.w700 : FontWeight.w400,
-                    color: EcoColors.textDark,
-                  ),
-                ),
-                onTap: () => Navigator.of(ctx).pop(option),
-              ),
-          ],
-        ),
+      builder: (ctx) => _CurrencyPickerSheet(
+        currencies: _currencies,
+        selected: selected,
       ),
     );
   }
 
+  Future<String?> _pickTheme(BuildContext context, String selected) {
+    return _showCheckDialog(
+      context,
+      title: 'Tema',
+      icon: Icons.format_paint_rounded,
+      options: _themeOptions,
+      selected: selected,
+    );
+  }
+
   Future<String?> _pickSortOrder(BuildContext context, String selected) {
+    return _showCheckDialog(
+      context,
+      title: 'Urutkan',
+      icon: Icons.sort_rounded,
+      options: _sortOptions,
+      selected: selected,
+    );
+  }
+
+  Future<String?> _showCheckDialog(
+    BuildContext context, {
+    required String title,
+    required IconData icon,
+    required List<String> options,
+    required String selected,
+  }) {
     return showDialog<String>(
       context: context,
       builder: (ctx) => Dialog(
@@ -90,14 +95,10 @@ class SettingsScreen extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  const Icon(
-                    Icons.sort_rounded,
-                    size: 24,
-                    color: Color(0xFF757575),
-                  ),
+                  Icon(icon, size: 24, color: const Color(0xFF757575)),
                   const SizedBox(width: 14),
                   Text(
-                    'Urutkan',
+                    title,
                     style: ecoText(
                       size: 22,
                       weight: FontWeight.w700,
@@ -107,7 +108,7 @@ class SettingsScreen extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 12),
-              for (final option in _sortOptions)
+              for (final option in options)
                 InkWell(
                   borderRadius: BorderRadius.circular(6),
                   onTap: () => Navigator.of(ctx).pop(option),
@@ -163,12 +164,7 @@ class SettingsScreen extends StatelessWidget {
             label: 'Mata Uang',
             trailing: _ValueText(state.currency),
             onTap: () async {
-              final picked = await _pickOption(
-                context,
-                title: 'Mata Uang',
-                options: const ['IDR', 'USD', 'SGD'],
-                selected: state.currency,
-              );
+              final picked = await _pickCurrency(context, state.currency);
               if (picked != null) {
                 state.setSetting(() => state.currency = picked);
                 if (picked != 'IDR' && context.mounted) {
@@ -201,12 +197,7 @@ class SettingsScreen extends StatelessWidget {
             label: 'Tema',
             trailing: _ValueText(state.themeName),
             onTap: () async {
-              final picked = await _pickOption(
-                context,
-                title: 'Tema',
-                options: const ['Sistem', 'Terang', 'Gelap'],
-                selected: state.themeName,
-              );
+              final picked = await _pickTheme(context, state.themeName);
               if (picked != null) {
                 state.setSetting(() => state.themeName = picked);
               }
@@ -408,6 +399,147 @@ class _Chevron extends StatelessWidget {
       Icons.chevron_right_rounded,
       size: 25,
       color: Color(0xFF666666),
+    );
+  }
+}
+
+class _CurrencyPickerSheet extends StatefulWidget {
+  const _CurrencyPickerSheet({
+    required this.currencies,
+    required this.selected,
+  });
+
+  final List<({String code, String name, String symbol})> currencies;
+  final String selected;
+
+  @override
+  State<_CurrencyPickerSheet> createState() => _CurrencyPickerSheetState();
+}
+
+class _CurrencyPickerSheetState extends State<_CurrencyPickerSheet> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _query.trim().toLowerCase();
+    final filtered = widget.currencies.where((c) {
+      if (q.isEmpty) return true;
+      return c.code.toLowerCase().contains(q) ||
+          c.name.toLowerCase().contains(q) ||
+          c.symbol.toLowerCase().contains(q);
+    }).toList();
+
+    return Material(
+      color: Colors.white,
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      clipBehavior: Clip.antiAlias,
+      child: SizedBox(
+        height: MediaQuery.of(context).size.height * 0.88,
+        child: SafeArea(
+          top: false,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 18, 16, 10),
+                child: EcoOutlinedField(
+                  height: 48,
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.search_rounded,
+                        size: 24,
+                        color: Color(0xFF8A8A8A),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: TextField(
+                          controller: _searchCtrl,
+                          onChanged: (v) => setState(() => _query = v),
+                          style: ecoText(
+                            size: 15.5,
+                            color: const Color(0xFF555555),
+                          ),
+                          cursorColor: EcoColors.greenDeep,
+                          decoration: const InputDecoration(
+                            isCollapsed: true,
+                            border: InputBorder.none,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Expanded(
+                child: ListView.builder(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  itemCount: filtered.length,
+                  itemBuilder: (context, index) {
+                    final item = filtered[index];
+                    final active = item.code == widget.selected;
+                    return InkWell(
+                      onTap: () => Navigator.of(context).pop(item.code),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 12,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    item.code,
+                                    style: ecoText(
+                                      size: 16,
+                                      weight: active
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      color: active
+                                          ? EcoColors.greenDeep
+                                          : const Color(0xFF666666),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    item.name,
+                                    style: ecoText(
+                                      size: 13.5,
+                                      color: const Color(0xFF757575),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Text(
+                              item.symbol,
+                              style: ecoText(
+                                size: 16,
+                                color: active
+                                    ? EcoColors.greenDeep
+                                    : const Color(0xFF666666),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

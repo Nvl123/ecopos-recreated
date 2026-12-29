@@ -430,6 +430,90 @@ class EcoState extends ChangeNotifier {
   // Nomor Invoice settings
   String invoiceType = 'Bawaan';
 
+  // ---------------------------------------------------------------------------
+  // Customers (Pelanggan)
+  // ---------------------------------------------------------------------------
+  final List<Customer> _customers = [];
+
+  UnmodifiableListView<Customer> get customers =>
+      UnmodifiableListView(_customers);
+
+  void addCustomer(Customer customer) {
+    _customers.add(customer);
+    notifyListeners();
+  }
+
+  void addCustomers(Iterable<Customer> items) {
+    _customers.addAll(items);
+    notifyListeners();
+  }
+
+  void updateCustomer(Customer updated) {
+    final index = _customers.indexWhere((item) => item.id == updated.id);
+    if (index == -1) return;
+    _customers[index] = updated;
+    notifyListeners();
+  }
+
+  void removeCustomer(String id) {
+    _customers.removeWhere((item) => item.id == id);
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Discounts (Diskon)
+  // ---------------------------------------------------------------------------
+  final List<DiscountItem> _discounts = [];
+
+  UnmodifiableListView<DiscountItem> get discounts =>
+      UnmodifiableListView(_discounts);
+
+  void addDiscount(DiscountItem discount) {
+    _discounts.add(discount);
+    notifyListeners();
+  }
+
+  void updateDiscount(DiscountItem updated) {
+    final index = _discounts.indexWhere((item) => item.id == updated.id);
+    if (index == -1) return;
+    _discounts[index] = updated;
+    notifyListeners();
+  }
+
+  void removeDiscount(String id) {
+    _discounts.removeWhere((item) => item.id == id);
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Payment methods (Jenis Pembayaran)
+  // ---------------------------------------------------------------------------
+  final List<String> _paymentMethods = [
+    'Cash',
+    'QRIS',
+    'Transfer Bank',
+    'Kartu Debit',
+  ];
+
+  UnmodifiableListView<String> get paymentMethods =>
+      UnmodifiableListView(_paymentMethods);
+
+  void addPaymentMethod(String name) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return;
+    if (_paymentMethods.any((m) => m.toLowerCase() == trimmed.toLowerCase())) {
+      return;
+    }
+    _paymentMethods.add(trimmed);
+    notifyListeners();
+  }
+
+  void removePaymentMethod(String name) {
+    if (name == 'Cash') return;
+    _paymentMethods.remove(name);
+    notifyListeners();
+  }
+
   void setSetting(VoidCallback update) {
     update();
     notifyListeners();

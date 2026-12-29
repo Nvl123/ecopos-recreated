@@ -31,12 +31,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   String _method = 'Cash';
 
   static const List<int> _percents = [0, 25, 50, 100];
-  static const List<String> _methods = [
-    'Cash',
-    'QRIS',
-    'Transfer Bank',
-    'Kartu Debit',
-  ];
   static const List<String> _customers = [
     'Tidak ada',
     'Pelanggan Umum',
@@ -74,9 +68,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   }
 
   Future<void> _pickMethod() async {
+    final methods = EcoScope.read(context).paymentMethods;
     final picked = await _pickFromList(
       title: 'Jenis Pembayaran',
-      options: _methods,
+      options: methods,
       selected: _method,
     );
     if (picked != null && mounted) setState(() => _method = picked);

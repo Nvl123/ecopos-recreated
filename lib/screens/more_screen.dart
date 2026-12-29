@@ -3,7 +3,11 @@ import 'package:flutter/material.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'backup_screen.dart';
+import 'customers_screen.dart';
+import 'discounts_screen.dart';
+import 'faq_screen.dart';
 import 'import_screen.dart';
+import 'payment_methods_screen.dart';
 import 'printer_screen.dart';
 import 'settings_screen.dart';
 import 'units_screen.dart';
@@ -27,25 +31,25 @@ class MoreScreen extends StatelessWidget {
       Icons.settings_rounded,
       builder: (_) => const SettingsScreen(),
     ),
-    const _MoreEntry(
+    _MoreEntry(
       'Pelanggan',
       Icons.people_rounded,
-      placeholder: 'Kelola data pelanggan belum tersedia pada demo UI ini.',
+      builder: (_) => const CustomersScreen(),
     ),
-    const _MoreEntry(
+    _MoreEntry(
       'Diskon',
       Icons.local_offer_rounded,
-      placeholder: 'Pengaturan diskon belum tersedia pada demo UI ini.',
+      builder: (_) => const DiscountsScreen(),
     ),
     _MoreEntry(
       'Satuan',
       Icons.square_foot_rounded,
       builder: (_) => const UnitsScreen(),
     ),
-    const _MoreEntry(
+    _MoreEntry(
       'Jenis Pembayaran',
       Icons.credit_card_rounded,
-      placeholder: 'Jenis pembayaran masih berupa pilihan bawaan Cash, QRIS, Transfer Bank, dan Kartu Debit.',
+      builder: (_) => const PaymentMethodsScreen(),
     ),
     _MoreEntry(
       'Cadangkan',
@@ -67,10 +71,10 @@ class MoreScreen extends StatelessWidget {
       Icons.shield_rounded,
       placeholder: 'Semua data pada demo ini hanya tersimpan di memori dan tidak dikirim ke server mana pun.',
     ),
-    const _MoreEntry(
+    _MoreEntry(
       'Hubungi Kami',
       Icons.email_rounded,
-      placeholder: 'Butuh bantuan? Hubungi tim ECO POS melalui support@ecopos.id (contoh).',
+      builder: (_) => const FaqScreen(),
     ),
   ];
 

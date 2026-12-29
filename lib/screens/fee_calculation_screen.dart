@@ -16,113 +16,30 @@ class FeeCalculationScreen extends StatelessWidget {
     required int initialValue,
     String? prefixText,
     String? suffixText,
-  }) async {
-    final controller = TextEditingController(text: initialValue.toString());
-    final result = await showDialog<int>(
+  }) {
+    return showDialog<int>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          style: ecoText(size: 15, color: EcoColors.textDark),
-          cursorColor: EcoColors.greenDeep,
-          decoration: InputDecoration(
-            prefixText: prefixText,
-            suffixText: suffixText,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(
-              'Batal',
-              style: ecoText(
-                size: 14.5,
-                weight: FontWeight.w700,
-                color: EcoColors.text,
-              ),
-            ),
-          ),
-          TextButton(
-            onPressed: () {
-              final value = int.tryParse(controller.text.trim()) ?? 0;
-              Navigator.of(ctx).pop(value);
-            },
-            child: Text(
-              'Simpan',
-              style: ecoText(
-                size: 14.5,
-                weight: FontWeight.w700,
-                color: EcoColors.greenDeep,
-              ),
-            ),
-          ),
-        ],
+      builder: (_) => _NumberInputDialog(
+        title: title,
+        initialValue: initialValue,
+        prefixText: prefixText,
+        suffixText: suffixText,
       ),
     );
-    controller.dispose();
-    return result;
   }
 
   Future<String?> _editText(
     BuildContext context, {
     required String title,
     required String initialValue,
-  }) async {
-    final controller = TextEditingController(text: initialValue);
-    final result = await showDialog<String>(
+  }) {
+    return showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          style: ecoText(size: 15, color: EcoColors.textDark),
-          cursorColor: EcoColors.greenDeep,
-          decoration: InputDecoration(
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(
-              'Batal',
-              style: ecoText(
-                size: 14.5,
-                weight: FontWeight.w700,
-                color: EcoColors.text,
-              ),
-            ),
-          ),
-          TextButton(
-            onPressed: () {
-              final text = controller.text.trim();
-              if (text.isEmpty) return;
-              Navigator.of(ctx).pop(text);
-            },
-            child: Text(
-              'Simpan',
-              style: ecoText(
-                size: 14.5,
-                weight: FontWeight.w700,
-                color: EcoColors.greenDeep,
-              ),
-            ),
-          ),
-        ],
+      builder: (_) => _TextInputDialog(
+        title: title,
+        initialValue: initialValue,
       ),
     );
-    controller.dispose();
-    return result;
   }
 
   @override
@@ -381,6 +298,163 @@ class _FeeSwitchRow extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _NumberInputDialog extends StatefulWidget {
+  const _NumberInputDialog({
+    required this.title,
+    required this.initialValue,
+    this.prefixText,
+    this.suffixText,
+  });
+
+  final String title;
+  final int initialValue;
+  final String? prefixText;
+  final String? suffixText;
+
+  @override
+  State<_NumberInputDialog> createState() => _NumberInputDialogState();
+}
+
+class _NumberInputDialogState extends State<_NumberInputDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialValue.toString());
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        keyboardType: TextInputType.number,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        style: ecoText(size: 15, color: EcoColors.textDark),
+        cursorColor: EcoColors.greenDeep,
+        decoration: InputDecoration(
+          prefixText: widget.prefixText,
+          suffixText: widget.suffixText,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(
+            'Batal',
+            style: ecoText(
+              size: 14.5,
+              weight: FontWeight.w700,
+              color: EcoColors.text,
+            ),
+          ),
+        ),
+        TextButton(
+          onPressed: () {
+            final value = int.tryParse(_controller.text.trim()) ?? 0;
+            Navigator.of(context).pop(value);
+          },
+          child: Text(
+            'Simpan',
+            style: ecoText(
+              size: 14.5,
+              weight: FontWeight.w700,
+              color: EcoColors.greenDeep,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TextInputDialog extends StatefulWidget {
+  const _TextInputDialog({
+    required this.title,
+    required this.initialValue,
+  });
+
+  final String title;
+  final String initialValue;
+
+  @override
+  State<_TextInputDialog> createState() => _TextInputDialogState();
+}
+
+class _TextInputDialogState extends State<_TextInputDialog> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialValue);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
+      content: TextField(
+        controller: _controller,
+        autofocus: true,
+        style: ecoText(size: 15, color: EcoColors.textDark),
+        cursorColor: EcoColors.greenDeep,
+        decoration: InputDecoration(
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(
+            'Batal',
+            style: ecoText(
+              size: 14.5,
+              weight: FontWeight.w700,
+              color: EcoColors.text,
+            ),
+          ),
+        ),
+        TextButton(
+          onPressed: () {
+            final text = _controller.text.trim();
+            if (text.isEmpty) return;
+            Navigator.of(context).pop(text);
+          },
+          child: Text(
+            'Simpan',
+            style: ecoText(
+              size: 14.5,
+              weight: FontWeight.w700,
+              color: EcoColors.greenDeep,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

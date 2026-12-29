@@ -199,11 +199,81 @@ void main() {
     expect(find.text('v2.5.20'), findsOneWidget);
 
     // Placeholder dialog.
-    await tester.tap(find.text('Pelanggan'));
+    await tester.ensureVisible(find.text('Kebijakan Privasi'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('belum tersedia'), findsOneWidget);
+    await tester.tap(find.text('Kebijakan Privasi'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('tidak dikirim ke server'), findsOneWidget);
     await tester.tap(find.text('Mengerti'));
     await tester.pumpAndSettle();
+
+    // Hubungi Kami -> Pertanyaan Umum
+    await tester.ensureVisible(find.text('Hubungi Kami'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hubungi Kami'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pertanyaan Umum'), findsOneWidget);
+    expect(find.text('Apakah Eco POS akan selalu gratis?'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+    await tester.pumpAndSettle();
+
+    // Scroll back up to top of MoreScreen for remaining tiles.
+    await tester.ensureVisible(find.text('Pengaturan'));
+    await tester.pumpAndSettle();
+
+    // Pelanggan -> Tambah Pelanggan & Impor Kontak
+    await tester.tap(find.text('Pelanggan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Belum ada pelanggan'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.menu_book_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Impor Kontak'), findsOneWidget);
+    expect(find.text('Mahruz'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.add_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Tambah Pelanggan'), findsOneWidget);
+    expect(find.text('Barcode (Opsional)'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.close_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+    await tester.pumpAndSettle();
+
+    // Diskon -> Tambah Diskon
+    await tester.tap(find.text('Diskon'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tidak ada diskon'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.add_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Tambah Diskon'), findsOneWidget);
+    expect(find.text('Kode Promo (Opsional)'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'Promo Akhir Tahun');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('LANJUT'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dengan Produk'), findsOneWidget);
+    await tester.tap(find.text('SIMPAN'));
+    await tester.pumpAndSettle();
+    expect(find.text('Promo Akhir Tahun'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+    await tester.pumpAndSettle();
+    await _dismissSnack(tester);
+
+    // Jenis Pembayaran
+    await tester.tap(find.text('Jenis Pembayaran'));
+    await tester.pumpAndSettle();
+    expect(find.text('Cash'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.add_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Tambah Jenis Pembayaran'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'OVO');
+    await tester.tap(find.text('TAMBAH'));
+    await tester.pumpAndSettle();
+    expect(find.text('OVO'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded));
+    await tester.pumpAndSettle();
+    await _dismissSnack(tester);
 
     // Pengaturan
     await tester.tap(find.text('Pengaturan'));
@@ -217,6 +287,25 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('MATI'), findsOneWidget);
+
+    // Mata Uang searchable sheet
+    await tester.tap(find.text('Mata Uang'));
+    await tester.pumpAndSettle();
+    expect(find.text('USD'), findsOneWidget);
+    expect(find.text('United States Dollar'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'IDR');
+    await tester.pumpAndSettle();
+    expect(find.text('Indonesia Rupiah'), findsOneWidget);
+    await tester.tap(find.text('Indonesia Rupiah'));
+    await tester.pumpAndSettle();
+
+    // Tema dialog
+    await tester.tap(find.text('Tema'));
+    await tester.pumpAndSettle();
+    expect(find.text('Terang'), findsOneWidget);
+    expect(find.text('Gelap'), findsOneWidget);
+    await tester.tap(find.text('Sistem').last);
+    await tester.pumpAndSettle();
 
     // Urutkan dialog
     await tester.tap(find.text('Urutkan'));
@@ -302,8 +391,15 @@ void main() {
     await tester.tap(find.byIcon(Icons.add_rounded));
     await tester.pumpAndSettle();
     expect(find.text('Tambah Satuan'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.text('Pecahan'),
+      ),
+      findsOneWidget,
+    );
     await tester.enterText(find.byType(TextField), 'liter');
-    await tester.tap(find.text('Tambah'));
+    await tester.tap(find.text('TAMBAH'));
     await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView).first, const Offset(0, -120));
     await tester.pumpAndSettle();
