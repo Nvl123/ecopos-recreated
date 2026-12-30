@@ -1,59 +1,34 @@
 import 'package:flutter/material.dart';
 
+import '../state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
-class _UnitEntry {
-  const _UnitEntry(this.name, this.description);
-
-  final String name;
-  final String description;
-}
-
-/// Satuan screen: list of measurement units with an add dialog.
-class UnitsScreen extends StatefulWidget {
+/// Satuan screen: list of measurement units synced with [EcoState.units].
+class UnitsScreen extends StatelessWidget {
   const UnitsScreen({super.key});
 
-  @override
-  State<UnitsScreen> createState() => _UnitsScreenState();
-}
-
-class _UnitsScreenState extends State<UnitsScreen> {
-  final List<_UnitEntry> _units = const [
-    _UnitEntry('pcs', 'Nilai bulat'),
-    _UnitEntry('mg', 'Pecahan'),
-    _UnitEntry('g', 'Pecahan'),
-    _UnitEntry('kg', 'Pecahan'),
-    _UnitEntry('oz', 'Pecahan'),
-    _UnitEntry('lb', 'Pecahan'),
-    _UnitEntry('mL', 'Pecahan'),
-    _UnitEntry('L', 'Pecahan'),
-    _UnitEntry('qt', 'Pecahan'),
-    _UnitEntry('gal', 'Pecahan'),
-  ].toList();
-
-  Future<void> _addUnit() async {
+  Future<void> _addUnit(BuildContext context) async {
     final result = await showDialog<({String name, bool isFraction})>(
       context: context,
       builder: (_) => const _AddUnitDialog(),
     );
-    if (result == null || !mounted) return;
-    if (_units.any(
+    if (result == null || !context.mounted) return;
+    final state = EcoScope.read(context);
+    if (state.units.any(
       (unit) => unit.name.toLowerCase() == result.name.toLowerCase(),
     )) {
       showEcoSnack(context, 'Satuan "${result.name}" sudah ada');
       return;
     }
-    setState(
-      () => _units.add(
-        _UnitEntry(result.name, result.isFraction ? 'Pecahan' : 'Nilai bulat'),
-      ),
-    );
-    showEcoSnack(context, 'Satuan "${result.name}" ditambahkan (demo)');
+    state.addUnit(result.name, isFraction: result.isFraction);
+    showEcoSnack(context, 'Satuan "${result.name}" ditambahkan');
   }
 
   @override
   Widget build(BuildContext context) {
+    final units = EcoScope.of(context).units;
+
     return EcoScaffold(
       header: EcoAppBar(
         title: 'Satuan',
@@ -67,13 +42,14 @@ class _UnitsScreenState extends State<UnitsScreen> {
         children: [
           ListView.builder(
             padding: const EdgeInsets.only(top: 10, bottom: 90),
-            itemCount: _units.length,
+            itemCount: units.length,
             itemBuilder: (context, index) {
-              final unit = _units[index];
+              final unit = units[index];
+              final description = unit.isFraction ? 'Pecahan' : 'Nilai bulat';
               return InkWell(
                 onTap: () => showEcoSnack(
                   context,
-                  '${unit.name} · ${unit.description}',
+                  '${unit.name} · $description',
                 ),
                 child: SizedBox(
                   height: 64,
@@ -93,7 +69,7 @@ class _UnitsScreenState extends State<UnitsScreen> {
                         ),
                         const SizedBox(height: 3),
                         Text(
-                          unit.description,
+                          description,
                           style: ecoText(
                             size: 12.5,
                             color: const Color(0xFF757575),
@@ -110,7 +86,7 @@ class _UnitsScreenState extends State<UnitsScreen> {
           Positioned(
             right: 16,
             bottom: 16,
-            child: EcoFab(onTap: _addUnit),
+            child: EcoFab(onTap: () => _addUnit(context)),
           ),
         ],
       ),

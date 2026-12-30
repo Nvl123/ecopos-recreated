@@ -1,11 +1,15 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'data/local/app_database.dart';
+import 'data/repositories/repositories.dart';
 import 'screens/root_shell.dart';
+import 'screens/splash_screen.dart';
 import 'state.dart';
 import 'theme.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
@@ -16,11 +20,32 @@ void main() {
       systemNavigationBarIconBrightness: Brightness.dark,
     ),
   );
-  runApp(const EcoApp());
+
+  EcoState? state;
+  if (!kIsWeb) {
+    final db = AppDatabase();
+    final repositories = EcoRepositories(db);
+    state = EcoState(
+      repositories: repositories,
+      closeDatabaseOnDispose: true,
+    );
+    await state.initialize();
+  }
+
+  runApp(EcoApp(state: state, ownsState: state != null));
 }
 
 class EcoApp extends StatefulWidget {
-  const EcoApp({super.key});
+  const EcoApp({
+    super.key,
+    this.showSplash = true,
+    this.state,
+    this.ownsState = false,
+  });
+
+  final bool showSplash;
+  final EcoState? state;
+  final bool ownsState;
 
   @override
   State<EcoApp> createState() => _EcoAppState();
@@ -28,16 +53,25 @@ class EcoApp extends StatefulWidget {
 
 class _EcoAppState extends State<EcoApp> {
   late final EcoState _state;
+  late final bool _shouldDisposeState;
 
   @override
   void initState() {
     super.initState();
-    _state = EcoState();
+    if (widget.state != null) {
+      _state = widget.state!;
+      _shouldDisposeState = widget.ownsState;
+    } else {
+      _state = EcoState();
+      _shouldDisposeState = true;
+    }
   }
 
   @override
   void dispose() {
-    _state.dispose();
+    if (_shouldDisposeState) {
+      _state.dispose();
+    }
     super.dispose();
   }
 
@@ -49,7 +83,7 @@ class _EcoAppState extends State<EcoApp> {
         title: 'ECO POS',
         debugShowCheckedModeBanner: false,
         theme: buildEcoTheme(),
-        home: const RootShell(),
+        home: widget.showSplash ? const SplashScreen() : const RootShell(),
       ),
     );
   }

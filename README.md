@@ -1,86 +1,98 @@
-# ECO POS — Rekreasi UI (Flutter)
+# ECO POS — Rekreasi Aplikasi Kasir (Flutter)
 
-Rekreasi antarmuka aplikasi kasir Android **ECO POS** berdasarkan 17 tangkapan layar referensi di folder ini. Proyek ini fokus pada **tampilan dan alur navigasi lokal**; backend, database, pencetakan nyata, impor Excel nyata, dan integrasi Google Drive sengaja tidak diimplementasikan.
+Rekreasi antarmuka dan pengembangan bertahap aplikasi kasir Android **ECO POS** menggunakan Flutter.
+
+> **Status Proyek:** **Fase 0 (Seluruh UI — 30 layar)** sudah selesai dan terverifikasi.  
+> Roadmap backend terpusat (**Cloudflare Workers + D1 + R2** & **Offline-First SQLite**), strategi sinkronisasi multi-perangkat, serta checklist progress dicatat di **[PLAYBOOK.md](PLAYBOOK.md)**.
 
 ## Menjalankan
 
 ```bash
+copy .env.example .env     # siapkan environment lokal (tidak ikut ter-commit)
 flutter pub get
-flutter run -d chrome      # atau: flutter run (emulator/perangkat Android)
-flutter test               # 3 widget test alur utama
-flutter build web          # build produksi web
+flutter run -d chrome      # pratinjau di browser
+flutter devices            # cek ID perangkat Android yang terhubung
+flutter run -d <device_id> # jalankan di HP Android (debug + hot reload)
+flutter analyze            # analisis statis (harus 0 issue)
+flutter test               # jalankan semua widget test
+flutter build apk --release
 ```
 
-Target tata letak: lebar logis **360–390 dp**. Di Chrome desktop, gunakan mode perangkat/responsif dengan lebar tersebut agar proporsi mendekati referensi.
+> File `.env` otomatis diabaikan oleh `.gitignore` (termasuk `.dev.vars` untuk Cloudflare Wrangler). Gunakan `.env.example` sebagai template variabel yang aman untuk di-commit.
 
-## Layar yang tersedia
+Target tata letak: lebar logis **360–390 dp**. Di Chrome desktop, gunakan mode perangkat/responsif dengan lebar tersebut agar proporsi mendekati tampilan HP.
 
-| Layar | Keterangan |
+## Layar yang Tersedia (Fase 0 — Selesai)
+
+| Area | Layar |
 | --- | --- |
-| **Beranda** | Logo ECO POS, tombol Pengeluaran/Pendapatan, kartu Pesanan Baru, bagian Keranjang Aktif (kosong/terisi). |
-| **Produk** | Pencarian nama/SKU, daftar produk, ketuk baris untuk menambah ke keranjang, FAB membuka Tambah Transaksi. |
-| **Hari Ini** | Pencarian transaksi, urutkan (Terbaru/Terlama/Nominal Terbesar), unduh laporan (dialog), kartu transaksi, empty state ilustrasi. |
-| **Laporan** | Ringkasan periode (default Minggu Lalu, dapat diganti), kartu total, produk & kategori terlaris. |
-| **Menu** | Grid 10 menu: Pengaturan, Pelanggan, Diskon, Satuan, Jenis Pembayaran, Cadangkan, Impor Produk, Printer, Kebijakan Privasi, Hubungi Kami. |
-| **Tambah Transaksi** | Filter kategori, pencarian produk, badge jumlah di keranjang, bottom sheet KERANJANG dengan stepper ±, tombol total hijau menuju Rincian. |
-| **Rincian (Checkout)** | Tab PRODUK (kartu item beige, subtotal, total akhir, 4 aksi), RINCIAN (catatan, opsi cetak catatan, pelanggan, invoice manual, nomor antrian), PEMBAYARAN (ringkasan, jenis pembayaran, total dibayar, tombol 0/25/50/100%). |
-| **Pembayaran Sukses** | Invoice, status LUNAS, ringkasan Total/Pembayaran/Kembali, tombol STRUK (dialog struk) dan SELESAI. |
-| **Detail Transaksi** | Tab INFO (invoice, catatan, RINCIAN, PEMBAYARAN, PENDAPATAN, aksi Batal/Pesan Ulang/Catatan/Struk), PRODUK, RIWAYAT. |
-| **Pengaturan** | Bagian UMUM, KERANJANG, TRANSAKSI dengan switch dan pemilih (mata uang, tema, urutan produk, nomor antrian, dll.). |
-| **Satuan** | Daftar satuan + FAB tambah satuan (lokal). |
-| **Printer** | Daftar printer Bluetooth contoh + FAB dialog Tambah Printer. |
-| **Impor Produk** | Tab DATA (info card, pilih berkas simulasi, TIPS) dan PRODUK (pratinjau hasil impor), tombol LANJUT aktif setelah berkas dipilih. |
-| **Cadangkan** | Kartu status Google Drive, penjelasan CARA KERJA, aksi Matikan / Cadangkan Sekarang / Pulihkan. |
+| **Tab Utama** | **Beranda** (Pengeluaran/Pendapatan, Pesanan Baru, Keranjang Aktif), **Produk** (cari, Mode Stok, Kategori, edit/tambah), **Hari Ini** (riwayat per tanggal, Ekspor Data, Saring), **Laporan** (ringkasan periode, produk & kategori terlaris), **Menu** (grid 10 fitur). |
+| **Transaksi** | **Tambah Transaksi** (filter kategori, keranjang bottom sheet), **Rincian / Checkout** (tab `PRODUK`, `RINCIAN`, `PEMBAYARAN`), **Pembayaran Sukses**, dialog **Struk**, **Detail Transaksi** (`INFO`, `PRODUK`, `RIWAYAT`, Batal/Pesan Ulang/Catatan/Struk). |
+| **Produk & Riwayat** | **Ubah / Tambah Produk** (`INFO`, `HARGA`, `PILIHAN`), **Mode Stok**, **Kategori** (drag-and-drop & warna), **Ekspor Data**, **Saring** (grid periode 4×2, rentang custom, filter pembayaran & tipe). |
+| **Pengaturan** | Halaman **Pengaturan** (`UMUM`, `KERANJANG`, `TRANSAKSI`), **Mata Uang** (searchable sheet), **Tema** (dialog), **Urutkan** (6 opsi dialog), **Struk** (4 tab + `LIHAT CONTOH`), **Perhitungan Biaya**, **Nomor Antrian**, **Nomor Invoice**. |
+| **Menu Pendukung** | **Pelanggan**, **Tambah / Ubah Pelanggan**, **Impor Kontak**, **Diskon**, **Tambah / Ubah Diskon** (`INFO`, `PRODUK`), **Satuan** (dialog Pecahan), **Jenis Pembayaran** (sinkron ke Checkout), **Cadangkan**, **Impor Produk**, **Printer**, **Pertanyaan Umum (FAQ)**. |
 
-## Alur utama yang bisa dicoba
+## Catatan Implementasi Saat Ini
 
-1. **Beranda → Pesanan Baru** (atau FAB di tab Produk).
-2. Ketuk produk untuk menambah/menambah jumlah; ketuk **KERANJANG** untuk mengubah jumlah atau menghapus semua.
-3. Ketuk tombol total hijau → layar **Rincian**.
-4. Isi catatan / pelanggan / invoice manual di tab **RINCIAN** bila perlu.
-5. Di tab **PEMBAYARAN**, pilih metode dan persentase bayar. Jika total dibayar kurang, aplikasi memberi snackbar dan tetap di layar.
-6. Tekan **BAYAR LUNAS** → layar sukses → **SELESAI**.
-7. Transaksi muncul di tab **Hari Ini**; ketuk kartu untuk membuka **Detail Transaksi**.
-8. Di detail: **Batal** (dengan konfirmasi), **Pesan Ulang** (mengisi keranjang lalu membuka Tambah Transaksi), **Catatan** (dialog edit), **Struk** (dialog struk).
-9. Transaksi yang dibatalkan disembunyikan dari Hari Ini selama pengaturan *Sembunyikan transaksi yang batal* aktif (bisa diubah di Menu → Pengaturan).
+- **Hanya Flutter SDK + Material Icons** (tanpa paket pihak ketiga untuk menjaga Fase 0 ringan). Font **Roboto** dibundel di `assets/fonts/` (weight 300/400/500/700/900).
+- Ilustrasi logo **ECO POS**, empty state transaksi, dan logo **Google Drive** digambar dengan `CustomPainter` di `lib/widgets/artwork.dart`.
+- **State masih di memori** melalui `EcoState` (`ChangeNotifier`) + `EcoScope` (`InheritedNotifier`) sebagai fondasi sebelum masuk ke **Fase 1 (SQLite lokal)** dan **Fase 3 (Cloudflare Workers + D1 + R2)**.
+- Tindakan seperti cetak Bluetooth, scan barcode kamera, impor/ekspor Excel nyata, dan backup cloud akan diimplementasikan bertahap sesuai **[PLAYBOOK.md](PLAYBOOK.md)**.
 
-## Catatan implementasi
+## Rencana Backend & Multi-Perangkat
 
-- **Hanya Flutter SDK + Material Icons** (tanpa paket pihak ketiga). Font Roboto dibundel di `assets/fonts/` (weight 300/400/500/700/900) agar tampilan konsisten di web dan Android.
-- Logo ECO POS, ilustrasi empty state transaksi, dan logo Google Drive digambar dengan `CustomPainter` di `lib/widgets/artwork.dart`; ikon lain memakai Material Icons.
-- **State hanya di memori** melalui `EcoState` (`ChangeNotifier`) + `EcoScope` (`InheritedNotifier`). Menutup aplikasi akan mereset data ke contoh awal.
-- Semua data (8 produk contoh, transaksi, pengaturan) bersifat demo. Tindakan seperti impor, cadangan/pemulihan, printer, dan unduh laporan hanya berupa simulasi lokal (snackbar/dialog/perubahan state).
-- Tema warna, ukuran huruf, dan jarak diambil dari pengukuran tangkapan layar referensi dan dikumpulkan di `lib/theme.dart` dan `lib/widgets/common.dart`.
+Lihat **[PLAYBOOK.md](PLAYBOOK.md)** untuk detail lengkap dan checkpoint:
+- **Fase 1**: Database Lokal SQLite (`drift`) & Repository Layer (Offline-First).
+- **Fase 2**: Logika Bisnis Kasir (diskon, pengiriman, layanan, pajak, laba, buku besar stok, belum lunas, invoice/antrian).
+- **Fase 3**: Backend Pusat **Cloudflare Workers + D1 + R2 (10 GB free)** & Sync Multi-Perangkat.
+- **Fase 4**: Impor & Ekspor Excel (`.xlsx`).
+- **Fase 5**: Scanner Barcode, Gambar Produk/Logo ke R2, Impor Kontak HP, Printer Thermal Bluetooth ESC/POS.
+- **Fase 6**: Backup/Restore R2, Tema Dinamis & Rilis Produksi.
 
-## Struktur singkat
+## Struktur Folder `lib/`
 
-```
+```text
 lib/
-  main.dart                 # EcoApp, EcoScope, MaterialApp
-  theme.dart                # palet warna, teks Roboto, ThemeData
-  models.dart               # Product, CartItem, TransactionRecord
-  state.dart                # EcoState + EcoScope (keranjang, transaksi, pengaturan)
-  utils/format.dart         # format Rupiah, tanggal, waktu
+  main.dart                       # EcoApp, EcoScope, MaterialApp
+  theme.dart                      # palet warna, teks Roboto, ThemeData
+  models.dart                     # Product, CategoryItem, Customer, DiscountItem, CartItem, TransactionRecord
+  state.dart                      # EcoState + EcoScope
+  utils/format.dart               # format Rupiah, tanggal, waktu
   widgets/
-    artwork.dart            # EcoLogo, TransactionEmptyIllustration, GoogleDriveLogo
-    common.dart             # EcoScaffold, EcoAppBar, EcoPillButton, EcoSwitch, tab, dll.
-    receipt_dialog.dart     # dialog struk
+    artwork.dart                  # EcoLogo, TransactionEmptyIllustration, GoogleDriveLogo
+    common.dart                   # EcoScaffold, EcoAppBar, EcoPillButton, EcoSwitch, EcoTabBar, dll.
+    receipt_dialog.dart           # dialog struk transaksi
   screens/
-    root_shell.dart         # bottom navigation 5 tab
-    home_screen.dart        # Beranda
-    products_screen.dart    # Produk
-    today_screen.dart       # Hari Ini
-    report_screen.dart      # Laporan
-    more_screen.dart        # Menu
-    add_transaction_screen.dart
-    checkout_screen.dart    # Rincian / Pembayaran
-    success_screen.dart
-    transaction_detail_screen.dart
-    settings_screen.dart
-    units_screen.dart
-    printer_screen.dart
-    import_screen.dart
-    backup_screen.dart
+    root_shell.dart               # bottom navigation 5 tab
+    home_screen.dart              # Beranda
+    products_screen.dart          # Produk & Mode Stok
+    edit_product_screen.dart      # Ubah / Tambah Produk (3 tab)
+    categories_screen.dart        # Kategori (reorderable)
+    today_screen.dart             # Hari Ini (Riwayat Transaksi)
+    export_data_screen.dart       # Ekspor Data
+    transaction_filter_screen.dart# Saring Transaksi
+    report_screen.dart            # Laporan
+    more_screen.dart              # Menu (10 fitur)
+    add_transaction_screen.dart   # Tambah Transaksi
+    checkout_screen.dart          # Rincian / Pembayaran
+    success_screen.dart           # Pembayaran Sukses
+    transaction_detail_screen.dart# Detail Transaksi
+    settings_screen.dart          # Pengaturan (+ Mata Uang, Tema, Urutkan)
+    receipt_settings_screen.dart  # Pengaturan Struk (4 tab)
+    fee_calculation_screen.dart   # Perhitungan Biaya
+    queue_number_screen.dart      # Nomor Antrian
+    invoice_number_screen.dart    # Nomor Invoice
+    customers_screen.dart         # Pelanggan
+    add_customer_screen.dart      # Tambah / Ubah Pelanggan
+    import_contacts_screen.dart   # Impor Kontak
+    discounts_screen.dart         # Diskon
+    add_discount_screen.dart      # Tambah / Ubah Diskon
+    units_screen.dart             # Satuan
+    payment_methods_screen.dart   # Jenis Pembayaran
+    backup_screen.dart            # Cadangkan
+    import_screen.dart            # Impor Produk
+    printer_screen.dart           # Printer
+    faq_screen.dart               # Pertanyaan Umum
 test/
-  widget_test.dart          # tes alur transaksi, menu, dan tab
+  widget_test.dart                # 3 widget test alur utama & seluruh layar
 ```

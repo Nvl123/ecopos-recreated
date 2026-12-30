@@ -4,11 +4,11 @@ import 'package:flutter/material.dart';
 
 import '../theme.dart';
 
-/// Wordmark for "ECO POS", drawn by hand so no external assets are required.
+/// Official "eco pos" leaf wordmark image asset.
 class EcoLogo extends StatelessWidget {
   const EcoLogo({
     super.key,
-    this.width = 92,
+    this.width = 112,
     this.color = EcoColors.logoGreen,
   });
 
@@ -17,81 +17,14 @@ class EcoLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
+    return Image.asset(
+      'assets/images/eco_pos_logo.png',
       width: width,
-      height: width * 24 / 105,
-      child: CustomPaint(painter: _EcoLogoPainter(color)),
+      fit: BoxFit.contain,
+      filterQuality: FilterQuality.high,
+      semanticLabel: 'ECO POS',
     );
   }
-}
-
-class _EcoLogoPainter extends CustomPainter {
-  _EcoLogoPainter(this.color);
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final scale = size.width / 105;
-    canvas.save();
-    canvas.scale(scale, scale);
-
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 4.4
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    // E
-    final e = Path()
-      ..moveTo(19.0, 4.6)
-      ..lineTo(9.2, 4.6)
-      ..cubicTo(5.9, 4.6, 4.0, 6.1, 4.0, 8.1)
-      ..cubicTo(4.0, 10.0, 5.7, 10.8, 9.0, 10.8)
-      ..lineTo(14.8, 10.8)
-      ..moveTo(9.0, 10.8)
-      ..cubicTo(5.7, 10.8, 4.0, 12.4, 4.0, 14.5)
-      ..cubicTo(4.0, 16.8, 5.9, 18.6, 9.2, 18.6)
-      ..lineTo(18.4, 18.6);
-    canvas.drawPath(e, paint);
-
-    // C
-    final cRect = Rect.fromCircle(center: const Offset(29.0, 11.8), radius: 8.2);
-    canvas.drawArc(cRect, 0.72, 4.84, false, paint);
-
-    // O
-    canvas.drawCircle(const Offset(47.6, 11.8), 8.2, paint);
-
-    // P
-    final p = Path()
-      ..moveTo(63.6, 19.8)
-      ..lineTo(63.6, 4.7)
-      ..lineTo(68.4, 4.7)
-      ..cubicTo(73.0, 4.7, 74.6, 6.8, 74.6, 9.4)
-      ..cubicTo(74.6, 12.0, 73.0, 14.1, 68.4, 14.1)
-      ..lineTo(63.6, 14.1);
-    canvas.drawPath(p, paint);
-
-    // O
-    canvas.drawCircle(const Offset(84.2, 11.8), 8.2, paint);
-
-    // S
-    final s = Path()
-      ..moveTo(101.6, 6.2)
-      ..cubicTo(99.8, 4.4, 97.0, 4.1, 94.8, 4.8)
-      ..cubicTo(92.5, 5.5, 91.2, 6.8, 91.2, 8.4)
-      ..cubicTo(91.2, 11.9, 101.3, 10.7, 101.3, 15.2)
-      ..cubicTo(101.3, 17.2, 99.3, 19.0, 96.2, 19.0)
-      ..cubicTo(94.2, 19.0, 92.4, 18.4, 91.0, 17.2);
-    canvas.drawPath(s, paint);
-
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _EcoLogoPainter oldDelegate) =>
-      oldDelegate.color != color;
 }
 
 /// Empty-state artwork for "Tidak ada transaksi": fanned papers and a pencil.

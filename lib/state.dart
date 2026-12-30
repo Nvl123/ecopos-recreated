@@ -2,49 +2,146 @@ import 'dart:collection';
 
 import 'package:flutter/material.dart';
 
+import 'data/local/database_seeder.dart';
+import 'data/repositories/repositories.dart';
 import 'models.dart';
 import 'theme.dart';
 import 'utils/format.dart';
 
-/// Global app state for the UI demo. No backend / local database is used;
-/// everything lives in memory so the navigation flow stays simple.
+/// Global app state backed by [EcoRepositories] (SQLite via drift).
+///
+/// When [repositories] is omitted (e.g. web fallback or lightweight widget
+/// tests), the state initializes synchronously with in-memory defaults from
+/// [DatabaseSeeder] so existing UI flows keep working unchanged.
 class EcoState extends ChangeNotifier {
-  EcoState() {
-    _seedCategories();
-    _seedProducts();
+  EcoState({
+    EcoRepositories? repositories,
+    bool closeDatabaseOnDispose = false,
+  })  : _repos = repositories,
+        // ignore: prefer_initializing_formals
+        _closeDatabaseOnDispose = closeDatabaseOnDispose {
+    if (_repos == null) {
+      _loadInMemoryDefaults(seedDemoData: true);
+      _initialized = true;
+    }
+  }
+
+  final EcoRepositories? _repos;
+  final bool _closeDatabaseOnDispose;
+  bool _initialized = false;
+  Future<void> _writeQueue = Future<void>.value();
+
+  bool get isInitialized => _initialized;
+
+  void _loadInMemoryDefaults({required bool seedDemoData}) {
+    _units
+      ..clear()
+      ..addAll(DatabaseSeeder.defaultUnits);
+    _paymentMethodItems
+      ..clear()
+      ..addAll(DatabaseSeeder.defaultPaymentMethods);
+    _categoryItems.clear();
+    _products.clear();
+    if (seedDemoData) {
+      _categoryItems.addAll(DatabaseSeeder.demoCategories);
+      _products.addAll(DatabaseSeeder.demoProducts);
+    }
+  }
+
+  /// Seeds defaults (if DB is empty) and loads persisted records into memory.
+  Future<void> initialize({bool seedDemoData = true}) async {
+    final repos = _repos;
+    if (repos == null) {
+      _loadInMemoryDefaults(seedDemoData: seedDemoData);
+      _initialized = true;
+      notifyListeners();
+      return;
+    }
+    await DatabaseSeeder.seedIfEmpty(repos, seedDemoData: seedDemoData);
+    await reloadFromDatabase();
+    _initialized = true;
+    notifyListeners();
+  }
+
+  /// Reloads all domain lists and settings from the local SQLite database.
+  Future<void> reloadFromDatabase() async {
+    final repos = _repos;
+    if (repos == null) return;
+
+    final loadedCategories = await repos.categories.getAll();
+    final loadedUnits = await repos.units.getAll();
+    final loadedPaymentMethods = await repos.paymentMethods.getAll();
+    final loadedProducts = await repos.products.getAll(
+      sortOrder: 'Produk baru di atas',
+    );
+    final loadedCustomers = await repos.customers.getAll();
+    final loadedDiscounts = await repos.discounts.getAll();
+    final loadedTransactions = await repos.transactions.getAll(
+      includeCancelled: true,
+    );
+    final loadedSettings = await repos.settings.getAll();
+
+    _categoryItems
+      ..clear()
+      ..addAll(loadedCategories);
+    _units
+      ..clear()
+      ..addAll(loadedUnits);
+    _paymentMethodItems
+      ..clear()
+      ..addAll(loadedPaymentMethods);
+    _products
+      ..clear()
+      ..addAll(loadedProducts);
+    _customers
+      ..clear()
+      ..addAll(loadedCustomers);
+    _discounts
+      ..clear()
+      ..addAll(loadedDiscounts);
+    _transactions
+      ..clear()
+      ..addAll(loadedTransactions);
+    _invoiceCounter = _transactions.length;
+    _applySettings(loadedSettings);
+    notifyListeners();
+  }
+
+  void _enqueueWrite(Future<void> Function(EcoRepositories repos) action) {
+    final repos = _repos;
+    if (repos == null) return;
+    _writeQueue = _writeQueue.then((_) async {
+      try {
+        await action(repos);
+      } catch (error, stackTrace) {
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stackTrace,
+            library: 'eco_pos',
+            context: ErrorDescription('while persisting EcoState change'),
+          ),
+        );
+      }
+    });
+  }
+
+  /// Waits for all queued SQLite write operations to complete.
+  Future<void> flushPendingWrites() => _writeQueue;
+
+  @override
+  void dispose() {
+    if (_closeDatabaseOnDispose && _repos != null) {
+      final db = _repos.db;
+      _writeQueue.whenComplete(db.close);
+    }
+    super.dispose();
   }
 
   // ---------------------------------------------------------------------------
   // Categories
   // ---------------------------------------------------------------------------
   final List<CategoryItem> _categoryItems = [];
-
-  void _seedCategories() {
-    _categoryItems.addAll(const [
-      CategoryItem(id: 'c1', name: 'Geligab60 Ml', color: Color(0xFFD62B2B)),
-      CategoryItem(id: 'c2', name: 'Eceran', color: Color(0xFF9C51E0)),
-      CategoryItem(id: 'c3', name: 'Permin', color: Color(0xFFE9B949)),
-      CategoryItem(id: 'c4', name: 'Kosmetik', color: Color(0xFFF05E9B)),
-      CategoryItem(id: 'c5', name: 'Kardus', color: Color(0xFF1B8A4E)),
-      CategoryItem(id: 'c6', name: 'Jregem', color: Color(0xFF17A2F5)),
-      CategoryItem(id: 'c7', name: 'Minyak', color: Color(0xFF5D2EC2)),
-      CategoryItem(id: 'c8', name: 'Bijian', color: Color(0xFFD946D6)),
-      CategoryItem(id: 'c9', name: 'Rencengan', color: Color(0xFF8C6239)),
-      CategoryItem(id: 'c10', name: 'Sampo', color: Color(0xFF3E9AB2)),
-      CategoryItem(id: 'c11', name: 'Obat Obatan', color: Color(0xFF832263)),
-      CategoryItem(id: 'c12', name: 'Seperempat', color: Color(0xFF5A5397)),
-      CategoryItem(id: 'c13', name: 'Tengahan', color: Color(0xFFF57C2A)),
-      CategoryItem(id: 'c14', name: 'Kiloan', color: Color(0xFF00B893)),
-      CategoryItem(
-        id: 'c15',
-        name: 'Batangan/Satuan',
-        color: Color(0xFF5A6EE8),
-      ),
-      CategoryItem(id: 'c16', name: 'mie', color: EcoColors.teal),
-      CategoryItem(id: 'c17', name: 'Minuman', color: EcoColors.chipBlue),
-      CategoryItem(id: 'c18', name: 'Rokok', color: Color(0xFFE28B3C)),
-    ]);
-  }
 
   UnmodifiableListView<CategoryItem> get categoryItems =>
       UnmodifiableListView(_categoryItems);
@@ -57,28 +154,82 @@ class EcoState extends ChangeNotifier {
   }
 
   void addCategory(String name, Color color) {
-    final id = 'c-${DateTime.now().microsecondsSinceEpoch}';
-    _categoryItems.add(CategoryItem(id: id, name: name, color: color));
+    final item = CategoryItem(id: newId(), name: name, color: color);
+    final sortOrder = _categoryItems.length;
+    _categoryItems.add(item);
     notifyListeners();
+    _enqueueWrite((repos) => repos.categories.upsert(item, sortOrder: sortOrder));
   }
 
   void updateCategory(String id, String name, Color color) {
     final index = _categoryItems.indexWhere((item) => item.id == id);
     if (index == -1) return;
-    _categoryItems[index] =
-        _categoryItems[index].copyWith(name: name, color: color);
+    final oldName = _categoryItems[index].name;
+    final updated = _categoryItems[index].copyWith(name: name, color: color);
+    _categoryItems[index] = updated;
+    if (oldName != name) {
+      for (var i = 0; i < _products.length; i++) {
+        if (_products[i].category == oldName) {
+          _products[i] = _products[i].copyWith(category: name);
+        }
+      }
+    }
     notifyListeners();
+    _enqueueWrite((repos) => repos.categories.upsert(updated, sortOrder: index));
   }
 
   void removeCategory(String id) {
-    _categoryItems.removeWhere((item) => item.id == id);
+    final index = _categoryItems.indexWhere((item) => item.id == id);
+    if (index == -1) return;
+    final removed = _categoryItems.removeAt(index);
+    for (var i = 0; i < _products.length; i++) {
+      if (_products[i].category == removed.name) {
+        _products[i] = _products[i].copyWith(
+          category: ProductRepository.defaultCategory,
+        );
+      }
+    }
     notifyListeners();
+    _enqueueWrite((repos) => repos.categories.softDelete(id));
   }
 
   void reorderCategories(int oldIndex, int newIndex) {
     final item = _categoryItems.removeAt(oldIndex);
     _categoryItems.insert(newIndex, item);
+    final orderedIds =
+        _categoryItems.map((c) => c.id).toList(growable: false);
     notifyListeners();
+    _enqueueWrite((repos) => repos.categories.reorder(orderedIds));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Units (Satuan)
+  // ---------------------------------------------------------------------------
+  final List<UnitItem> _units = [];
+
+  UnmodifiableListView<UnitItem> get units => UnmodifiableListView(_units);
+
+  List<String> get availableUnits =>
+      _units.map((u) => u.name).toList(growable: false);
+
+  void addUnit(String name, {required bool isFraction}) {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return;
+    if (_units.any((u) => u.name.toLowerCase() == trimmed.toLowerCase())) {
+      return;
+    }
+    final unit = UnitItem(id: newId(), name: trimmed, isFraction: isFraction);
+    _units.add(unit);
+    notifyListeners();
+    _enqueueWrite((repos) => repos.units.upsert(unit));
+  }
+
+  void removeUnit(String id) {
+    final index = _units.indexWhere((u) => u.id == id);
+    if (index == -1) return;
+    _units.removeAt(index);
+    notifyListeners();
+    _enqueueWrite((repos) => repos.units.softDelete(id));
   }
 
   // ---------------------------------------------------------------------------
@@ -86,89 +237,9 @@ class EcoState extends ChangeNotifier {
   // ---------------------------------------------------------------------------
   final List<Product> _products = [];
 
-  void _seedProducts() {
-    _products.addAll(const [
-      Product(
-        id: 'p1',
-        name: '1 Ds ABC Botol 200',
-        sku: 'ID007',
-        category: 'Tanpa Kategori',
-        price: 73000,
-      ),
-      Product(
-        id: 'p2',
-        name: '1 Ds Aqua vit 240 ml',
-        sku: 'ID027',
-        category: 'Tanpa Kategori',
-        price: 27000,
-      ),
-      Product(
-        id: 'p3',
-        name: '1 Ds Aquviva 700 ml',
-        sku: 'ID008',
-        category: 'Minuman',
-        price: 22500,
-      ),
-      Product(
-        id: 'p4',
-        name: '1 Ds cocona 2000',
-        sku: 'ID028',
-        category: 'Tanpa Kategori',
-        price: 33000,
-      ),
-      Product(
-        id: 'p5',
-        name: '1 Ds Indomie Goreng',
-        sku: 'ID009',
-        category: 'mie',
-        price: 114000,
-        unit: 'dus',
-      ),
-      Product(
-        id: 'p6',
-        name: '1 Ds Indomie Soto',
-        sku: 'ID010',
-        category: 'mie',
-        price: 108000,
-      ),
-      Product(
-        id: 'p7',
-        name: '1 Ds mama lemon 1000',
-        sku: 'ID012',
-        category: 'Tanpa Kategori',
-        price: 62000,
-      ),
-      Product(
-        id: 'p8',
-        name: '1 Ds Montis 50 Fly',
-        sku: 'ID013',
-        category: 'Tanpa Kategori',
-        price: 52000,
-      ),
-      Product(
-        id: 'p9',
-        name: 'Meris Xl Isi 8',
-        sku: 'ID014',
-        category: 'Tanpa Kategori',
-        price: 16000,
-        unit: 'pcs',
-        stock: -1,
-        trackStock: true,
-      ),
-      Product(
-        id: 'p10',
-        name: '2 Tang Isi',
-        sku: 'ID015',
-        category: 'Tanpa Kategori',
-        price: 16000,
-        unit: 'pcs',
-        stock: 0,
-        trackStock: false,
-      ),
-    ]);
-  }
-
   UnmodifiableListView<Product> get products => UnmodifiableListView(_products);
+
+  int get productCount => _products.length;
 
   /// Catalogue ordered according to the "Urutkan" setting.
   List<Product> get sortedProducts {
@@ -199,8 +270,9 @@ class EcoState extends ChangeNotifier {
   }
 
   void addProduct(Product product) {
-    _products.add(product);
+    _products.insert(0, product);
     notifyListeners();
+    _enqueueWrite((repos) => repos.products.upsert(product));
   }
 
   void updateProduct(Product updated) {
@@ -208,12 +280,14 @@ class EcoState extends ChangeNotifier {
     if (index == -1) return;
     _products[index] = updated;
     notifyListeners();
+    _enqueueWrite((repos) => repos.products.upsert(updated));
   }
 
   void deleteProduct(String id) {
     _products.removeWhere((item) => item.id == id);
     _cart.removeWhere((item) => item.product.id == id);
     notifyListeners();
+    _enqueueWrite((repos) => repos.products.softDelete(id));
   }
 
   void updateProductStock(String id, int stock) {
@@ -221,22 +295,17 @@ class EcoState extends ChangeNotifier {
     if (index == -1) return;
     _products[index] = _products[index].copyWith(stock: stock);
     notifyListeners();
+    _enqueueWrite(
+      (repos) => repos.products.setStock(
+        productId: id,
+        newStock: stock.toDouble(),
+      ),
+    );
   }
 
-  List<String> get categories => const ['Semua', 'mie', 'Minuman', 'Rokok'];
-
-  List<String> get availableUnits => const [
-        'pcs',
-        'dus',
-        'mg',
-        'g',
-        'kg',
-        'oz',
-        'lb',
-        'mL',
-        'L',
-        'qt',
-        'gal',
+  List<String> get categories => [
+        'Semua',
+        ..._categoryItems.map((c) => c.name),
       ];
 
   // ---------------------------------------------------------------------------
@@ -328,7 +397,13 @@ class EcoState extends ChangeNotifier {
     return null;
   }
 
-  static const List<String> _invoiceSuffixes = ['DPE', 'KLA', 'MRA', 'NBS', 'RTA'];
+  static const List<String> _invoiceSuffixes = [
+    'DPE',
+    'KLA',
+    'MRA',
+    'NBS',
+    'RTA',
+  ];
 
   String _nextInvoice(DateTime date, String? manual) {
     final trimmed = manual?.trim() ?? '';
@@ -349,7 +424,7 @@ class EcoState extends ChangeNotifier {
   }) {
     final now = createdAt ?? DateTime.now();
     final record = TransactionRecord(
-      id: 'trx-${_transactions.length + 1}-${now.microsecondsSinceEpoch}',
+      id: newId(),
       invoice: _nextInvoice(now, manualInvoice),
       items: _cart.map((item) => item.copy()).toList(growable: false),
       paid: paid,
@@ -362,6 +437,9 @@ class EcoState extends ChangeNotifier {
     _transactions.insert(0, record);
     _cart.clear();
     notifyListeners();
+    _enqueueWrite(
+      (repos) => repos.transactions.create(record, adjustStock: false),
+    );
     return record;
   }
 
@@ -370,6 +448,7 @@ class EcoState extends ChangeNotifier {
     if (trx == null || trx.isCancelled) return;
     trx.status = 'DIBATALKAN';
     notifyListeners();
+    _enqueueWrite((repos) => repos.transactions.cancel(id, restock: false));
   }
 
   void updateTransactionNote(String id, String note) {
@@ -377,6 +456,7 @@ class EcoState extends ChangeNotifier {
     if (trx == null) return;
     trx.note = note;
     notifyListeners();
+    _enqueueWrite((repos) => repos.transactions.updateNote(id, note));
   }
 
   // ---------------------------------------------------------------------------
@@ -430,6 +510,118 @@ class EcoState extends ChangeNotifier {
   // Nomor Invoice settings
   String invoiceType = 'Bawaan';
 
+  Map<String, Object> _settingsSnapshot() => {
+        'currency': currency,
+        'useDecimal': useDecimal,
+        'themeName': themeName,
+        'sortOrder': sortOrder,
+        'scanSound': scanSound,
+        'hideCancelled': hideCancelled,
+        'cancelFillsNote': cancelFillsNote,
+        'autoBackup': autoBackup,
+        'queueEnabled': queueEnabled,
+        'nextQueueNumber': nextQueueNumber,
+        'queueResetSchedule': queueResetSchedule,
+        'queueStartNumber': queueStartNumber,
+        'queueResetTime': queueResetTime,
+        'invoiceType': invoiceType,
+        'shippingFee': shippingFee,
+        'includeShippingInTax': includeShippingInTax,
+        'serviceFeePercent': serviceFeePercent,
+        'includeServiceInTax': includeServiceInTax,
+        'taxPercent': taxPercent,
+        'taxName': taxName,
+        'countTaxAsIncome': countTaxAsIncome,
+        'taxInclusive': taxInclusive,
+        'receiptTextSize': receiptTextSize,
+        'receiptCompactMode': receiptCompactMode,
+        'receiptPrintCustomerName': receiptPrintCustomerName,
+        'receiptPrintCustomerPhone': receiptPrintCustomerPhone,
+        'receiptPrintCustomerAddress': receiptPrintCustomerAddress,
+        'receiptStoreName': receiptStoreName,
+        'receiptStoreAddress1': receiptStoreAddress1,
+        'receiptStoreAddress2': receiptStoreAddress2,
+        'receiptStorePhone': receiptStorePhone,
+        'receiptFooterNote': receiptFooterNote,
+        'receiptFooterAlign': receiptFooterAlign,
+        'receiptInvoiceStyle': receiptInvoiceStyle,
+        'receiptSignature': receiptSignature,
+        'receiptShowPrintDate': receiptShowPrintDate,
+        'receiptShowTotalItems': receiptShowTotalItems,
+        'lastBackup': lastBackup.millisecondsSinceEpoch,
+      };
+
+  void _applySettings(Map<String, String> values) {
+    bool readBool(String key, bool fallback) {
+      final raw = values[key];
+      if (raw == 'true' || raw == '1') return true;
+      if (raw == 'false' || raw == '0') return false;
+      return fallback;
+    }
+
+    int readInt(String key, int fallback) {
+      final raw = values[key];
+      if (raw == null) return fallback;
+      return int.tryParse(raw) ?? fallback;
+    }
+
+    String readString(String key, String fallback) {
+      return values[key] ?? fallback;
+    }
+
+    currency = readString('currency', currency);
+    useDecimal = readBool('useDecimal', useDecimal);
+    themeName = readString('themeName', themeName);
+    sortOrder = readString('sortOrder', sortOrder);
+    scanSound = readBool('scanSound', scanSound);
+    hideCancelled = readBool('hideCancelled', hideCancelled);
+    cancelFillsNote = readBool('cancelFillsNote', cancelFillsNote);
+    autoBackup = readBool('autoBackup', autoBackup);
+    queueEnabled = readBool('queueEnabled', queueEnabled);
+    nextQueueNumber = readInt('nextQueueNumber', nextQueueNumber);
+    queueResetSchedule = readString('queueResetSchedule', queueResetSchedule);
+    queueStartNumber = readInt('queueStartNumber', queueStartNumber);
+    queueResetTime = readString('queueResetTime', queueResetTime);
+    invoiceType = readString('invoiceType', invoiceType);
+    shippingFee = readInt('shippingFee', shippingFee);
+    includeShippingInTax =
+        readBool('includeShippingInTax', includeShippingInTax);
+    serviceFeePercent = readInt('serviceFeePercent', serviceFeePercent);
+    includeServiceInTax = readBool('includeServiceInTax', includeServiceInTax);
+    taxPercent = readInt('taxPercent', taxPercent);
+    taxName = readString('taxName', taxName);
+    countTaxAsIncome = readBool('countTaxAsIncome', countTaxAsIncome);
+    taxInclusive = readBool('taxInclusive', taxInclusive);
+    receiptTextSize = readString('receiptTextSize', receiptTextSize);
+    receiptCompactMode = readBool('receiptCompactMode', receiptCompactMode);
+    receiptPrintCustomerName =
+        readBool('receiptPrintCustomerName', receiptPrintCustomerName);
+    receiptPrintCustomerPhone =
+        readBool('receiptPrintCustomerPhone', receiptPrintCustomerPhone);
+    receiptPrintCustomerAddress =
+        readBool('receiptPrintCustomerAddress', receiptPrintCustomerAddress);
+    receiptStoreName = readString('receiptStoreName', receiptStoreName);
+    receiptStoreAddress1 =
+        readString('receiptStoreAddress1', receiptStoreAddress1);
+    receiptStoreAddress2 =
+        readString('receiptStoreAddress2', receiptStoreAddress2);
+    receiptStorePhone = readString('receiptStorePhone', receiptStorePhone);
+    receiptFooterNote = readString('receiptFooterNote', receiptFooterNote);
+    receiptFooterAlign = readString('receiptFooterAlign', receiptFooterAlign);
+    receiptInvoiceStyle =
+        readString('receiptInvoiceStyle', receiptInvoiceStyle);
+    receiptSignature = readString('receiptSignature', receiptSignature);
+    receiptShowPrintDate =
+        readBool('receiptShowPrintDate', receiptShowPrintDate);
+    receiptShowTotalItems =
+        readBool('receiptShowTotalItems', receiptShowTotalItems);
+
+    final backupMs = readInt('lastBackup', -1);
+    if (backupMs > 0) {
+      lastBackup = DateTime.fromMillisecondsSinceEpoch(backupMs);
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // Customers (Pelanggan)
   // ---------------------------------------------------------------------------
@@ -441,11 +633,17 @@ class EcoState extends ChangeNotifier {
   void addCustomer(Customer customer) {
     _customers.add(customer);
     notifyListeners();
+    _enqueueWrite((repos) => repos.customers.upsert(customer));
   }
 
   void addCustomers(Iterable<Customer> items) {
-    _customers.addAll(items);
+    final list = items.toList(growable: false);
+    if (list.isEmpty) return;
+    _customers.addAll(list);
     notifyListeners();
+    _enqueueWrite(
+      (repos) => repos.customers.upsertBatch(list, recordOutbox: true),
+    );
   }
 
   void updateCustomer(Customer updated) {
@@ -453,11 +651,13 @@ class EcoState extends ChangeNotifier {
     if (index == -1) return;
     _customers[index] = updated;
     notifyListeners();
+    _enqueueWrite((repos) => repos.customers.upsert(updated));
   }
 
   void removeCustomer(String id) {
     _customers.removeWhere((item) => item.id == id);
     notifyListeners();
+    _enqueueWrite((repos) => repos.customers.softDelete(id));
   }
 
   // ---------------------------------------------------------------------------
@@ -471,6 +671,7 @@ class EcoState extends ChangeNotifier {
   void addDiscount(DiscountItem discount) {
     _discounts.add(discount);
     notifyListeners();
+    _enqueueWrite((repos) => repos.discounts.upsert(discount));
   }
 
   void updateDiscount(DiscountItem updated) {
@@ -478,45 +679,60 @@ class EcoState extends ChangeNotifier {
     if (index == -1) return;
     _discounts[index] = updated;
     notifyListeners();
+    _enqueueWrite((repos) => repos.discounts.upsert(updated));
   }
 
   void removeDiscount(String id) {
     _discounts.removeWhere((item) => item.id == id);
     notifyListeners();
+    _enqueueWrite((repos) => repos.discounts.softDelete(id));
   }
 
   // ---------------------------------------------------------------------------
   // Payment methods (Jenis Pembayaran)
   // ---------------------------------------------------------------------------
-  final List<String> _paymentMethods = [
-    'Cash',
-    'QRIS',
-    'Transfer Bank',
-    'Kartu Debit',
-  ];
+  final List<PaymentMethodItem> _paymentMethodItems = [];
 
   UnmodifiableListView<String> get paymentMethods =>
-      UnmodifiableListView(_paymentMethods);
+      UnmodifiableListView(_paymentMethodItems.map((m) => m.name));
 
   void addPaymentMethod(String name) {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return;
-    if (_paymentMethods.any((m) => m.toLowerCase() == trimmed.toLowerCase())) {
+    if (_paymentMethodItems
+        .any((m) => m.name.toLowerCase() == trimmed.toLowerCase())) {
       return;
     }
-    _paymentMethods.add(trimmed);
+    final item = PaymentMethodItem(id: newId(), name: trimmed);
+    _paymentMethodItems.add(item);
     notifyListeners();
+    _enqueueWrite((repos) => repos.paymentMethods.upsert(item));
   }
 
   void removePaymentMethod(String name) {
-    if (name == 'Cash') return;
-    _paymentMethods.remove(name);
+    final index = _paymentMethodItems.indexWhere((m) => m.name == name);
+    if (index == -1) return;
+    final item = _paymentMethodItems[index];
+    if (item.isDefault || item.name.trim().toLowerCase() == 'cash') return;
+    _paymentMethodItems.removeAt(index);
     notifyListeners();
+    _enqueueWrite((repos) => repos.paymentMethods.softDelete(item.id));
   }
 
   void setSetting(VoidCallback update) {
+    final before = _settingsSnapshot();
     update();
+    final after = _settingsSnapshot();
+    final diff = <String, Object>{};
+    for (final entry in after.entries) {
+      if (before[entry.key] != entry.value) {
+        diff[entry.key] = entry.value;
+      }
+    }
     notifyListeners();
+    if (diff.isNotEmpty) {
+      _enqueueWrite((repos) => repos.settings.setValues(diff));
+    }
   }
 }
 

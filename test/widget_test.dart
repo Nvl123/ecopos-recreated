@@ -19,7 +19,7 @@ Future<void> _pumpApp(WidgetTester tester) async {
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
-  await tester.pumpWidget(const EcoApp());
+  await tester.pumpWidget(const EcoApp(showSplash: false));
   await tester.pumpAndSettle();
 }
 
@@ -31,6 +31,22 @@ Future<void> _dismissSnack(WidgetTester tester) async {
 
 void main() {
   setUpAll(_loadFonts);
+
+  testWidgets('splash screen tampil lalu masuk ke beranda', (tester) async {
+    tester.view.physicalSize = const Size(360, 704);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const EcoApp());
+    await tester.pump(const Duration(milliseconds: 250));
+
+    expect(find.text('Kasir Pintar & Praktis'), findsOneWidget);
+    expect(find.text('v2.5.20'), findsOneWidget);
+
+    await tester.pumpAndSettle();
+    expect(find.text('Pesanan Baru'), findsOneWidget);
+  });
 
   testWidgets('alur transaksi lengkap dari beranda sampai detail', (
     tester,
@@ -386,7 +402,10 @@ void main() {
     await tester.tap(find.text('Satuan'));
     await tester.pumpAndSettle();
     expect(find.text('pcs'), findsOneWidget);
-    expect(find.text('Nilai bulat'), findsOneWidget);
+    expect(find.text('dus'), findsOneWidget);
+    expect(find.text('Nilai bulat'), findsWidgets);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -160));
+    await tester.pumpAndSettle();
     expect(find.text('gal'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.add_rounded));
     await tester.pumpAndSettle();
@@ -401,7 +420,7 @@ void main() {
     await tester.enterText(find.byType(TextField), 'liter');
     await tester.tap(find.text('TAMBAH'));
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView).first, const Offset(0, -120));
+    await tester.drag(find.byType(ListView).first, const Offset(0, -160));
     await tester.pumpAndSettle();
     expect(find.text('liter'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.arrow_back_rounded));
@@ -465,7 +484,7 @@ void main() {
     // Produk tab: search and open Ubah Produk.
     await tester.tap(find.byKey(const ValueKey('nav-products')));
     await tester.pumpAndSettle();
-    expect(find.text('Produk (4327)'), findsOneWidget);
+    expect(find.text('Produk (10)'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'Indomie');
     await tester.pumpAndSettle();
     expect(find.text('1 Ds Indomie Goreng'), findsOneWidget);
@@ -490,7 +509,7 @@ void main() {
     expect(find.text('SIMPAN'), findsOneWidget);
     await tester.tap(find.text('SIMPAN'));
     await tester.pumpAndSettle();
-    expect(find.text('Produk (4327)'), findsOneWidget);
+    expect(find.text('Produk (10)'), findsOneWidget);
     await _dismissSnack(tester);
 
     // Clear search and test Mode Stok toggle.
@@ -503,7 +522,7 @@ void main() {
     expect(find.text('-1 pcs'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.unarchive_rounded));
     await tester.pumpAndSettle();
-    expect(find.text('Produk (4327)'), findsOneWidget);
+    expect(find.text('Produk (10)'), findsOneWidget);
 
     // Test Kategori screen.
     await tester.tap(find.byIcon(Icons.category_rounded));

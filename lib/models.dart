@@ -26,16 +26,58 @@ class CategoryItem {
   }
 }
 
+class UnitItem {
+  const UnitItem({
+    required this.id,
+    required this.name,
+    this.isFraction = false,
+  });
+
+  final String id;
+  final String name;
+  final bool isFraction;
+
+  String get description => isFraction ? 'Pecahan' : 'Nilai bulat';
+
+  UnitItem copyWith({
+    String? id,
+    String? name,
+    bool? isFraction,
+  }) {
+    return UnitItem(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      isFraction: isFraction ?? this.isFraction,
+    );
+  }
+}
+
+class PaymentMethodItem {
+  const PaymentMethodItem({
+    required this.id,
+    required this.name,
+    this.isDefault = false,
+  });
+
+  final String id;
+  final String name;
+  final bool isDefault;
+}
+
 class ProductOption {
   const ProductOption({
     required this.id,
     required this.name,
     this.extraPrice = 0,
+    this.title = 'Pilihan',
+    this.costPrice = 0,
   });
 
   final String id;
   final String name;
   final int extraPrice;
+  final String title;
+  final int costPrice;
 }
 
 class Product {
@@ -47,12 +89,14 @@ class Product {
     required this.price,
     this.unit = 'pcs',
     this.stock = 1,
+    this.warningLimit = 0,
     this.costPrice = 0,
     this.barcode = '',
     this.isFeatured = false,
     this.hasVariants = false,
     this.wholesaleEnabled = false,
     this.trackStock = false,
+    this.imageKey,
     this.options = const [],
   });
 
@@ -63,12 +107,14 @@ class Product {
   final int price;
   final String unit;
   final int stock;
+  final int warningLimit;
   final int costPrice;
   final String barcode;
   final bool isFeatured;
   final bool hasVariants;
   final bool wholesaleEnabled;
   final bool trackStock;
+  final String? imageKey;
   final List<ProductOption> options;
 
   String get initials {
@@ -91,12 +137,14 @@ class Product {
     int? price,
     String? unit,
     int? stock,
+    int? warningLimit,
     int? costPrice,
     String? barcode,
     bool? isFeatured,
     bool? hasVariants,
     bool? wholesaleEnabled,
     bool? trackStock,
+    String? imageKey,
     List<ProductOption>? options,
   }) {
     return Product(
@@ -107,12 +155,14 @@ class Product {
       price: price ?? this.price,
       unit: unit ?? this.unit,
       stock: stock ?? this.stock,
+      warningLimit: warningLimit ?? this.warningLimit,
       costPrice: costPrice ?? this.costPrice,
       barcode: barcode ?? this.barcode,
       isFeatured: isFeatured ?? this.isFeatured,
       hasVariants: hasVariants ?? this.hasVariants,
       wholesaleEnabled: wholesaleEnabled ?? this.wholesaleEnabled,
       trackStock: trackStock ?? this.trackStock,
+      imageKey: imageKey ?? this.imageKey,
       options: options ?? this.options,
     );
   }
@@ -249,4 +299,26 @@ class DiscountItem {
       productIds: productIds ?? this.productIds,
     );
   }
+}
+
+class ActiveCartRecord {
+  const ActiveCartRecord({
+    required this.id,
+    required this.items,
+    this.label = '',
+    this.customerId,
+    this.customerName = 'Tidak ada',
+    this.note = '',
+    this.isDraft = false,
+    required this.updatedAt,
+  });
+
+  final String id;
+  final List<CartItem> items;
+  final String label;
+  final String? customerId;
+  final String customerName;
+  final String note;
+  final bool isDraft;
+  final DateTime updatedAt;
 }

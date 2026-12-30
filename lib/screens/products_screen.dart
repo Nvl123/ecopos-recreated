@@ -180,7 +180,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
           child: Column(
             children: [
               EcoAppBar(
-                title: _stockMode ? 'Produk - Mode Stok' : 'Produk (4327)',
+                title: _stockMode
+                    ? 'Produk - Mode Stok'
+                    : 'Produk (${state.productCount})',
                 actions: [
                   _stockMode
                       ? Padding(
@@ -414,7 +416,7 @@ class _StockProductRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isLow = product.stock <= 0;
+    final isLow = product.stock <= product.warningLimit;
     return Column(
       children: [
         Material(

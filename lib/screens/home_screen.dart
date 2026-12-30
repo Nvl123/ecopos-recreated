@@ -76,7 +76,7 @@ class HomeScreen extends StatelessWidget {
                 children: [
                   const Padding(
                     padding: EdgeInsets.only(left: 1.5),
-                    child: EcoLogo(width: 92),
+                    child: EcoLogo(width: 112),
                   ),
                   const SizedBox(height: 19),
                   Row(

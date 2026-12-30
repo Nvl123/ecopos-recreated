@@ -1,0 +1,455 @@
+import 'package:drift/drift.dart';
+
+import '../../models.dart';
+import '../local/app_database.dart';
+import 'repository_helpers.dart';
+
+class TransactionRepository {
+  TransactionRepository(this.db);
+
+  final AppDatabase db;
+
+  TransactionRecord _toDomain(
+    TransactionRow row,
+    List<TransactionItemRow> itemRows,
+  ) {
+    final items = itemRows
+        .map(
+          (i) => CartItem(
+            product: Product(
+              id: i.productId ?? i.id,
+              name: i.productName,
+              sku: i.sku ?? '',
+              category: i.categoryName,
+              price: i.unitPrice.round(),
+              unit: i.unit,
+              costPrice: i.costPrice.round(),
+            ),
+            qty: i.qty.round(),
+          ),
+        )
+        .toList();
+
+    return TransactionRecord(
+      id: row.id,
+      invoice: row.invoice,
+      items: items,
+      paid: row.paid.round(),
+      method: row.paymentMethod,
+      createdAt: DateTime.fromMillisecondsSinceEpoch(row.createdAt),
+      note: row.note,
+      customer: row.customerName,
+      printNote: row.printNote,
+      status: row.status,
+    );
+  }
+
+  Future<List<TransactionRecord>> getAll({
+    DateTime? from,
+    DateTime? to,
+    String? query,
+    bool includeCancelled = true,
+    String? type,
+  }) async {
+    final stmt = db.select(db.transactions)..where((t) => t.deletedAt.isNull());
+
+    if (from != null) {
+      final startMs =
+          DateTime(from.year, from.month, from.day).millisecondsSinceEpoch;
+      stmt.where((t) => t.createdAt.isBiggerOrEqualValue(startMs));
+    }
+    if (to != null) {
+      final endMs = DateTime(to.year, to.month, to.day, 23, 59, 59, 999)
+          .millisecondsSinceEpoch;
+      stmt.where((t) => t.createdAt.isSmallerOrEqualValue(endMs));
+    }
+    if (!includeCancelled) {
+      stmt.where((t) => t.status.equals('DIBATALKAN').not());
+    }
+    if (type != null && type.isNotEmpty) {
+      stmt.where((t) => t.type.equals(type));
+    }
+
+    stmt.orderBy([(t) => OrderingTerm.desc(t.createdAt)]);
+    final rows = await stmt.get();
+    if (rows.isEmpty) return [];
+
+    final ids = rows.map((r) => r.id).toList();
+    final itemRows = await (db.select(db.transactionItems)
+          ..where((t) => t.transactionId.isIn(ids)))
+        .get();
+    final itemsByTrx = <String, List<TransactionItemRow>>{};
+    for (final item in itemRows) {
+      itemsByTrx.putIfAbsent(item.transactionId, () => []).add(item);
+    }
+
+    var records = rows
+        .map((r) => _toDomain(r, itemsByTrx[r.id] ?? const []))
+        .toList();
+
+    final q = query?.trim().toLowerCase() ?? '';
+    if (q.isNotEmpty) {
+      records = records.where((trx) {
+        final haystack = [
+          trx.invoice,
+          trx.note,
+          trx.method,
+          trx.customer,
+          ...trx.items.map(
+            (i) => '${i.product.name} ${i.product.sku} ${i.product.category}',
+          ),
+        ].join(' ').toLowerCase();
+        return haystack.contains(q);
+      }).toList();
+    }
+
+    return records;
+  }
+
+  Future<TransactionRecord?> getById(String id) async {
+    final row = await (db.select(db.transactions)
+          ..where((t) => t.id.equals(id) & t.deletedAt.isNull()))
+        .getSingleOrNull();
+    if (row == null) return null;
+    final items = await (db.select(db.transactionItems)
+          ..where((t) => t.transactionId.equals(id)))
+        .get();
+    return _toDomain(row, items);
+  }
+
+  Future<void> create(
+    TransactionRecord record, {
+    String type = 'INCOME',
+    int? subtotal,
+    int discountAmount = 0,
+    int shippingFee = 0,
+    int serviceFee = 0,
+    int taxAmount = 0,
+    int? totalCost,
+    int? queueNumber,
+    String? customerId,
+    bool adjustStock = false,
+    bool recordOutbox = true,
+  }) async {
+    final createdMs = record.createdAt.millisecondsSinceEpoch;
+    final ts = nowMs();
+    final computedSubtotal = subtotal ?? record.total;
+    final computedTotal =
+        computedSubtotal - discountAmount + shippingFee + serviceFee + taxAmount;
+    final computedCost = totalCost ??
+        record.items.fold<int>(
+          0,
+          (sum, item) => sum + (item.product.costPrice * item.qty),
+        );
+    final change = record.paid > computedTotal ? record.paid - computedTotal : 0;
+    final resolvedStatus = record.status == 'DIBATALKAN'
+        ? 'DIBATALKAN'
+        : (record.paid >= computedTotal ? 'LUNAS' : 'BELUM LUNAS');
+
+    await db.transaction(() async {
+      await db.into(db.transactions).insert(
+            TransactionsCompanion.insert(
+              id: record.id,
+              invoice: record.invoice,
+              type: Value(type),
+              status: Value(resolvedStatus),
+              subtotal: Value(computedSubtotal.toDouble()),
+              discountAmount: Value(discountAmount.toDouble()),
+              shippingFee: Value(shippingFee.toDouble()),
+              serviceFee: Value(serviceFee.toDouble()),
+              taxAmount: Value(taxAmount.toDouble()),
+              total: Value(computedTotal.toDouble()),
+              totalCost: Value(computedCost.toDouble()),
+              paid: Value(record.paid.toDouble()),
+              changeAmount: Value(change.toDouble()),
+              paymentMethod: Value(record.method),
+              customerId: Value(customerId),
+              customerName: Value(record.customer),
+              note: Value(record.note),
+              printNote: Value(record.printNote),
+              queueNumber: Value(queueNumber),
+              createdAt: createdMs,
+              updatedAt: ts,
+            ),
+          );
+
+      for (final item in record.items) {
+        final itemId = newId();
+        final prodRow = await (db.select(db.products)
+              ..where((t) => t.id.equals(item.product.id)))
+            .getSingleOrNull();
+
+        await db.into(db.transactionItems).insert(
+              TransactionItemsCompanion.insert(
+                id: itemId,
+                transactionId: record.id,
+                productId: Value(prodRow?.id),
+                productName: item.product.name,
+                categoryName: Value(item.product.category),
+                sku: Value(
+                  item.product.sku.isEmpty ? null : item.product.sku,
+                ),
+                unit: Value(item.product.unit),
+                unitPrice: Value(item.product.price.toDouble()),
+                costPrice: Value(item.product.costPrice.toDouble()),
+                qty: Value(item.qty.toDouble()),
+                subtotal: Value(item.subtotal.toDouble()),
+              ),
+            );
+
+        if (adjustStock && prodRow != null && !prodRow.unlimited) {
+          final delta = -item.qty.toDouble();
+          await (db.update(db.products)
+                ..where((t) => t.id.equals(prodRow.id)))
+              .write(
+            ProductsCompanion(
+              stock: Value(prodRow.stock + delta),
+              updatedAt: Value(ts),
+            ),
+          );
+          final smId = newId();
+          await db.into(db.stockMovements).insert(
+                StockMovementsCompanion.insert(
+                  id: smId,
+                  productId: prodRow.id,
+                  delta: delta,
+                  reason: 'SALE',
+                  refId: Value(record.id),
+                  createdAt: ts,
+                ),
+              );
+          if (recordOutbox) {
+            await recordSyncOutbox(
+              db,
+              entityType: 'stock_movements',
+              entityId: smId,
+              operation: 'INSERT',
+              payload: {
+                'id': smId,
+                'product_id': prodRow.id,
+                'delta': delta,
+                'reason': 'SALE',
+                'ref_id': record.id,
+                'created_at': ts,
+              },
+            );
+          }
+        }
+      }
+
+      if (record.paid > 0) {
+        await db.into(db.transactionPayments).insert(
+              TransactionPaymentsCompanion.insert(
+                id: newId(),
+                transactionId: record.id,
+                amount: record.paid.toDouble(),
+                method: record.method,
+                note: const Value('Pembayaran awal'),
+                paidAt: createdMs,
+              ),
+            );
+      }
+
+      if (recordOutbox) {
+        await recordSyncOutbox(
+          db,
+          entityType: 'transactions',
+          entityId: record.id,
+          operation: 'INSERT',
+          payload: {
+            'id': record.id,
+            'invoice': record.invoice,
+            'type': type,
+            'status': resolvedStatus,
+            'total': computedTotal,
+            'paid': record.paid,
+            'created_at': createdMs,
+          },
+        );
+      }
+    });
+  }
+
+  Future<void> cancel(
+    String id, {
+    bool restock = false,
+    String? autoNote,
+    bool recordOutbox = true,
+  }) async {
+    final ts = nowMs();
+    await db.transaction(() async {
+      final trx = await (db.select(db.transactions)
+            ..where((t) => t.id.equals(id) & t.deletedAt.isNull()))
+          .getSingleOrNull();
+      if (trx == null || trx.status == 'DIBATALKAN') return;
+
+      final nextNote = (autoNote != null && trx.note.trim().isEmpty)
+          ? autoNote
+          : trx.note;
+
+      await (db.update(db.transactions)..where((t) => t.id.equals(id))).write(
+        TransactionsCompanion(
+          status: const Value('DIBATALKAN'),
+          note: Value(nextNote),
+          updatedAt: Value(ts),
+        ),
+      );
+
+      if (restock) {
+        final items = await (db.select(db.transactionItems)
+              ..where((t) => t.transactionId.equals(id)))
+            .get();
+        for (final item in items) {
+          final pid = item.productId;
+          if (pid == null) continue;
+          final prodRow = await (db.select(db.products)
+                ..where((t) => t.id.equals(pid)))
+              .getSingleOrNull();
+          if (prodRow == null || prodRow.unlimited) continue;
+
+          final delta = item.qty;
+          await (db.update(db.products)..where((t) => t.id.equals(pid))).write(
+            ProductsCompanion(
+              stock: Value(prodRow.stock + delta),
+              updatedAt: Value(ts),
+            ),
+          );
+          final smId = newId();
+          await db.into(db.stockMovements).insert(
+                StockMovementsCompanion.insert(
+                  id: smId,
+                  productId: pid,
+                  delta: delta,
+                  reason: 'CANCEL_RESTOCK',
+                  refId: Value(id),
+                  createdAt: ts,
+                ),
+              );
+          if (recordOutbox) {
+            await recordSyncOutbox(
+              db,
+              entityType: 'stock_movements',
+              entityId: smId,
+              operation: 'INSERT',
+              payload: {
+                'id': smId,
+                'product_id': pid,
+                'delta': delta,
+                'reason': 'CANCEL_RESTOCK',
+                'ref_id': id,
+                'created_at': ts,
+              },
+            );
+          }
+        }
+      }
+
+      if (recordOutbox) {
+        await recordSyncOutbox(
+          db,
+          entityType: 'transactions',
+          entityId: id,
+          operation: 'CANCEL',
+          payload: {'id': id, 'status': 'DIBATALKAN', 'updated_at': ts},
+        );
+      }
+    });
+  }
+
+  Future<void> updateNote(
+    String id,
+    String note, {
+    bool recordOutbox = true,
+  }) async {
+    final ts = nowMs();
+    await db.transaction(() async {
+      await (db.update(db.transactions)..where((t) => t.id.equals(id))).write(
+        TransactionsCompanion(
+          note: Value(note),
+          updatedAt: Value(ts),
+        ),
+      );
+      if (recordOutbox) {
+        await recordSyncOutbox(
+          db,
+          entityType: 'transactions',
+          entityId: id,
+          operation: 'UPDATE_NOTE',
+          payload: {'id': id, 'note': note, 'updated_at': ts},
+        );
+      }
+    });
+  }
+
+  Future<void> addPayment({
+    required String transactionId,
+    required int amount,
+    required String method,
+    String note = '',
+    bool recordOutbox = true,
+  }) async {
+    final ts = nowMs();
+    await db.transaction(() async {
+      final trx = await (db.select(db.transactions)
+            ..where((t) => t.id.equals(transactionId)))
+          .getSingleOrNull();
+      if (trx == null) return;
+
+      final paymentId = newId();
+      await db.into(db.transactionPayments).insert(
+            TransactionPaymentsCompanion.insert(
+              id: paymentId,
+              transactionId: transactionId,
+              amount: amount.toDouble(),
+              method: method,
+              note: Value(note),
+              paidAt: ts,
+            ),
+          );
+
+      final payments = await (db.select(db.transactionPayments)
+            ..where((t) => t.transactionId.equals(transactionId)))
+          .get();
+      final totalPaid = payments.fold<double>(0, (sum, p) => sum + p.amount);
+      final change = totalPaid > trx.total ? totalPaid - trx.total : 0.0;
+      final nextStatus = trx.status == 'DIBATALKAN'
+          ? 'DIBATALKAN'
+          : (totalPaid >= trx.total ? 'LUNAS' : 'BELUM LUNAS');
+
+      await (db.update(db.transactions)
+            ..where((t) => t.id.equals(transactionId)))
+          .write(
+        TransactionsCompanion(
+          paid: Value(totalPaid),
+          changeAmount: Value(change),
+          status: Value(nextStatus),
+          updatedAt: Value(ts),
+        ),
+      );
+
+      if (recordOutbox) {
+        await recordSyncOutbox(
+          db,
+          entityType: 'transaction_payments',
+          entityId: paymentId,
+          operation: 'INSERT',
+          payload: {
+            'id': paymentId,
+            'transaction_id': transactionId,
+            'amount': amount,
+            'method': method,
+            'note': note,
+            'paid_at': ts,
+          },
+        );
+      }
+    });
+  }
+
+  Future<List<TransactionPaymentRow>> getPayments(String transactionId) {
+    return (db.select(db.transactionPayments)
+          ..where((t) => t.transactionId.equals(transactionId))
+          ..orderBy([(t) => OrderingTerm.asc(t.paidAt)]))
+        .get();
+  }
+}
