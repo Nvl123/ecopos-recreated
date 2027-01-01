@@ -263,6 +263,33 @@ class TransactionRecord {
   bool get isUnpaid => !isCancelled && !isPaidOff;
   int get remaining => total > paid ? total - paid : 0;
 
+  /// Salinan nilai saat ini; dipakai untuk mengabadikan kondisi transaksi
+  /// ketika operasi tulis asinkron diantrikan.
+  TransactionRecord copy() {
+    return TransactionRecord(
+      id: id,
+      invoice: invoice,
+      items: items,
+      paid: paid,
+      method: method,
+      createdAt: createdAt,
+      note: note,
+      customer: customer,
+      printNote: printNote,
+      status: status,
+      type: type,
+      totalAmount: totalAmount,
+      subtotalAmount: subtotalAmount,
+      discountAmount: discountAmount,
+      shippingFee: shippingFee,
+      serviceFee: serviceFee,
+      taxAmount: taxAmount,
+      taxInclusive: taxInclusive,
+      countTaxAsIncome: countTaxAsIncome,
+      totalCostAmount: totalCostAmount,
+    );
+  }
+
   String get timeLabel {
     final h = createdAt.hour.toString().padLeft(2, '0');
     final m = createdAt.minute.toString().padLeft(2, '0');

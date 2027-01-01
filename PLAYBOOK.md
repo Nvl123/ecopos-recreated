@@ -28,7 +28,7 @@ Panduan teknis dan papan checkpoint bertahap untuk membangun backend **multi-per
 | --- | --- | --- | --- | --- |
 | **Fase 0** | Rekreasi UI Flutter (30 Layar) | Selesai | **100%** | — |
 | **Fase 1** | Database Lokal & Repository Layer (Offline-First) | Selesai | **100%** (6/6) | Fase 0 |
-| **Fase 2** | Logika Bisnis Kasir Lengkap (Core POS Engine) | Sedang berjalan | **43%** (3/7) | Fase 1 |
+| **Fase 2** | Logika Bisnis Kasir Lengkap (Core POS Engine) | Sedang berjalan | **57%** (4/7) | Fase 1 |
 | **Fase 3** | Backend Pusat Cloudflare (Workers + D1 + R2) & Multi-Device Sync | Belum mulai | **0%** | Fase 1, Fase 2 |
 | **Fase 4** | Impor & Ekspor Excel (XLSX) | Belum mulai | **0%** | Fase 2 |
 | **Fase 5** | Integrasi Hardware & Fitur Native Android | Belum mulai | **0%** | Fase 2, Fase 3 |
@@ -164,7 +164,7 @@ Acuan riil dari dataset `ecopos-database`: **`ecopos_products.csv`** (**5.193 ba
   - Pajak (%): *eksklusif* vs *inklusif*, opsi *sertakan pengiriman/layanan dalam pajak*, opsi *hitung pajak sebagai pendapatan*.
   - Perhitungan Harga Modal & Laba bersih nyata per item dan per transaksi.
 - [x] **2.3** Status transaksi **Belum Lunas** (kasbon / DP < Total Akhir) + input pelunasan/cicilan di `transaction_payments` & tampil di tab `RIWAYAT` Detail Transaksi.
-- [ ] **2.4** Buku besar stok (`stock_movements`): potong stok otomatis saat jual, restock otomatis saat batal (mengikuti toggle `Pembatalan transaksi mengisi kembali stok`), dan pencatatan penyesuaian manual dari **Mode Stok**.
+- [x] **2.4** Buku besar stok (`stock_movements`): potong stok otomatis saat jual, restock otomatis saat batal (mengikuti toggle `Pembatalan transaksi mengisi kembali stok`), dan pencatatan penyesuaian manual dari **Mode Stok**.
 - [ ] **2.5** Generator **Nomor Invoice** (`Bawaan`, `Tanggal + Urutan`, `Angka Urut`) & **Nomor Antrian** (reset otomatis sesuai jadwal `Harian` / `Mingguan` / `Bulanan` dan `Waktu` reset).
 - [ ] **2.6** Dukungan **satuan pecahan** (`Pecahan` di menu Satuan → qty desimal seperti `1.5 kg`), **angka desimal harga** (`useDecimal`), **varian produk**, dan **harga grosir**.
 - [ ] **2.7** Perhitungan **Laporan** nyata untuk semua periode (`Hari Ini`, `Minggu Lalu`, `Bulan Ini`, filter custom), termasuk `Unsettled`, `Pendapatan`, `Pengeluaran`, `Laba`, serta halaman drill-down Produk & Kategori Terlaku.
@@ -275,3 +275,4 @@ Acuan riil dari dataset `ecopos-database`: **`ecopos_products.csv`** (**5.193 ba
 | 2027-01-01 | `2afbff5` | Fase 2.1 | Form manual **Pengeluaran** & **Pendapatan** dari Beranda (`ManualTransactionScreen`), persistensi `type`/`total` ke `transactions` via `addManualTransaction`, filter `Tipe` di **Hari Ini**, perhitungan Pendapatan/Pengeluaran/Laba/Unsettled di **Laporan**, serta 3 test baru (`flutter analyze` bersih & `45/45` test lulus) |
 | 2027-01-01 | - | Fase 2.2 | Implementasi `PricingCalculator` (`lib/domain/pricing_calculator.dart`) untuk diskon tetap/persen (keranjang & per produk), pengiriman, layanan (%), pajak eksklusif/inklusif, `countTaxAsIncome`, harga modal & laba bersih; persistensi penuh di `TransactionRepository`/`EcoState`; wiring UI `CheckoutScreen`, `TransactionDetailScreen`, `ReceiptDialog`, `ReportScreen`; 8 test baru (`53/53` test lulus) |
 | 2027-01-01 | - | Fase 2.3 | Transaksi **Belum Lunas** untuk kasbon/DP (`paid < total`), `EcoState.paymentsFor` + `addTransactionPayment` yang mencatat cicilan/pelunasan ke `transaction_payments` via `TransactionRepository.addPayment`, `getAllPayments` untuk reload; dialog tambah pembayaran & ringkasan sisa tagihan di Detail Transaksi, riwayat pembayaran nyata di tab `RIWAYAT`, dukungan checkout parsial (`BAYAR SEBAGIAN`), status/sisa di layar sukses & struk; 2 test baru (`55/55` test lulus) |
+| 2027-01-01 | - | Fase 2.4 | Buku besar stok (`stock_movements`): penjualan memotong stok lokal & SQLite serta mencatat `SALE`, pembatalan mengembalikan stok lokal & SQLite dengan `CANCEL_RESTOCK` mengikuti toggle `cancelFillsNote` (idempoten), penyesuaian manual dari Mode Stok dicatat sebagai `MANUAL_ADJUST`; snapshot transaksi saat enqueue agar status batal tidak mendahului create; dialog Ubah Stok memiliki controller sendiri; 4 test baru (`59/59` test lulus) |

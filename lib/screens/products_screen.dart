@@ -44,114 +44,10 @@ class _ProductsScreenState extends State<ProductsScreen> {
   }
 
   Future<void> _editStock(Product product) async {
-    int draft = product.stock;
-    final controller = TextEditingController(text: draft.toString());
-
     final newStock = await showDialog<int>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDialogState) {
-          void setVal(int v) {
-            draft = v;
-            controller.text = v.toString();
-            controller.selection = TextSelection.collapsed(
-              offset: controller.text.length,
-            );
-            setDialogState(() {});
-          }
-
-          return AlertDialog(
-            title: const Text('Ubah Stok'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  product.name,
-                  style: ecoText(
-                    size: 14.5,
-                    weight: FontWeight.w700,
-                    color: const Color(0xFF555555),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    _StockStepButton(
-                      icon: Icons.remove_rounded,
-                      onTap: () => setVal(draft - 1),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: EcoOutlinedField(
-                        height: 44,
-                        child: TextField(
-                          controller: controller,
-                          textAlign: TextAlign.center,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            signed: true,
-                          ),
-                          inputFormatters: [
-                            FilteringTextInputFormatter.allow(
-                              RegExp(r'-?[0-9]*'),
-                            ),
-                          ],
-                          onChanged: (value) {
-                            draft = int.tryParse(value.trim()) ?? draft;
-                          },
-                          style: ecoText(
-                            size: 16,
-                            weight: FontWeight.w700,
-                            color: const Color(0xFF555555),
-                          ),
-                          cursorColor: EcoColors.greenDeep,
-                          decoration: const InputDecoration(
-                            isCollapsed: true,
-                            border: InputBorder.none,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    _StockStepButton(
-                      icon: Icons.add_rounded,
-                      onTap: () => setVal(draft + 1),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: Text(
-                  'Batal',
-                  style: ecoText(
-                    size: 14.5,
-                    weight: FontWeight.w700,
-                    color: EcoColors.text,
-                  ),
-                ),
-              ),
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(
-                  int.tryParse(controller.text.trim()) ?? draft,
-                ),
-                child: Text(
-                  'Simpan',
-                  style: ecoText(
-                    size: 14.5,
-                    weight: FontWeight.w700,
-                    color: EcoColors.greenDeep,
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
-      ),
+      builder: (_) => _StockEditDialog(product: product),
     );
-    controller.dispose();
     if (newStock != null && mounted) {
       EcoScope.read(context).updateProductStock(product.id, newStock);
       showEcoSnack(
@@ -536,6 +432,130 @@ class _StockStepButton extends StatelessWidget {
           child: Icon(icon, size: 22, color: EcoColors.greenDeep),
         ),
       ),
+    );
+  }
+}
+
+/// Dialog ubah stok yang memiliki controller sendiri, sehingga controller
+/// tidak terpakai setelah dispose saat animasi tutup dialog masih berjalan.
+class _StockEditDialog extends StatefulWidget {
+  const _StockEditDialog({required this.product});
+
+  final Product product;
+
+  @override
+  State<_StockEditDialog> createState() => _StockEditDialogState();
+}
+
+class _StockEditDialogState extends State<_StockEditDialog> {
+  late int _draft = widget.product.stock;
+  late final TextEditingController _controller = TextEditingController(
+    text: _draft.toString(),
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _setValue(int value) {
+    setState(() {
+      _draft = value;
+      _controller.text = value.toString();
+      _controller.selection = TextSelection.collapsed(
+        offset: _controller.text.length,
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Ubah Stok'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            widget.product.name,
+            style: ecoText(
+              size: 14.5,
+              weight: FontWeight.w700,
+              color: const Color(0xFF555555),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              _StockStepButton(
+                icon: Icons.remove_rounded,
+                onTap: () => _setValue(_draft - 1),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: EcoOutlinedField(
+                  height: 44,
+                  child: TextField(
+                    controller: _controller,
+                    textAlign: TextAlign.center,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      signed: true,
+                    ),
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(RegExp(r'-?[0-9]*')),
+                    ],
+                    onChanged: (value) {
+                      _draft = int.tryParse(value.trim()) ?? _draft;
+                    },
+                    style: ecoText(
+                      size: 16,
+                      weight: FontWeight.w700,
+                      color: const Color(0xFF555555),
+                    ),
+                    cursorColor: EcoColors.greenDeep,
+                    decoration: const InputDecoration(
+                      isCollapsed: true,
+                      border: InputBorder.none,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              _StockStepButton(
+                icon: Icons.add_rounded,
+                onTap: () => _setValue(_draft + 1),
+              ),
+            ],
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(
+            'Batal',
+            style: ecoText(
+              size: 14.5,
+              weight: FontWeight.w700,
+              color: EcoColors.text,
+            ),
+          ),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(
+            int.tryParse(_controller.text.trim()) ?? _draft,
+          ),
+          child: Text(
+            'Simpan',
+            style: ecoText(
+              size: 14.5,
+              weight: FontWeight.w700,
+              color: EcoColors.greenDeep,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

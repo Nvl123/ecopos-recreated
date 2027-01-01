@@ -349,9 +349,22 @@ class EcoState extends ChangeNotifier {
     _products[index] = _products[index].copyWith(stock: stock);
     notifyListeners();
     _enqueueWrite(
-      (repos) =>
-          repos.products.setStock(productId: id, newStock: stock.toDouble()),
+      (repos) => repos.products.setStock(
+        productId: id,
+        newStock: stock.toDouble(),
+        note: 'Penyesuaian manual dari Mode Stok',
+      ),
     );
+  }
+
+  /// Mengubah stok produk ber-trackStock di memori sebesar [delta].
+  /// Produk unlimited (`trackStock == false`) tidak terpengaruh.
+  void _applyLocalStockDelta(String productId, int delta) {
+    final index = _products.indexWhere((item) => item.id == productId);
+    if (index == -1) return;
+    final product = _products[index];
+    if (!product.trackStock) return;
+    _products[index] = product.copyWith(stock: product.stock + delta);
   }
 
   List<String> get categories => [
@@ -680,6 +693,11 @@ class EcoState extends ChangeNotifier {
       totalAmount: pricing?.grandTotal,
     );
     _transactions.insert(0, record);
+    // Potong stok lokal untuk produk ber-trackStock; ledger SQLite (SALE)
+    // dicatat oleh TransactionRepository.create(adjustStock: true).
+    for (final item in cartItems) {
+      _applyLocalStockDelta(item.product.id, -item.qty);
+    }
     if (paid > 0) {
       _paymentsByTransaction[record.id] = [
         TransactionPayment(
@@ -697,10 +715,11 @@ class EcoState extends ChangeNotifier {
     _cartCustomer = 'Tidak ada';
     notifyListeners();
     final itemDiscounts = pricing?.itemDiscounts;
+    final persistedRecord = record.copy();
     _enqueueWrite(
       (repos) => repos.transactions.create(
-        record,
-        type: record.type,
+        persistedRecord,
+        type: persistedRecord.type,
         subtotal: pricing?.subtotal,
         discountAmount: pricing?.discountAmount,
         shippingFee: pricing?.shippingFee,
@@ -710,7 +729,7 @@ class EcoState extends ChangeNotifier {
         taxInclusive: pricing?.taxInclusive,
         totalCost: computedCost,
         itemDiscounts: itemDiscounts,
-        adjustStock: false,
+        adjustStock: true,
       ),
     );
     _persistCurrentCart();
@@ -760,8 +779,9 @@ class EcoState extends ChangeNotifier {
       ),
     ];
     notifyListeners();
+    final persistedRecord = record.copy();
     _enqueueWrite(
-      (repos) => repos.transactions.create(record, adjustStock: false),
+      (repos) => repos.transactions.create(persistedRecord, adjustStock: false),
     );
     return record;
   }
@@ -770,8 +790,18 @@ class EcoState extends ChangeNotifier {
     final trx = transactionById(id);
     if (trx == null || trx.isCancelled) return;
     trx.status = 'DIBATALKAN';
+    // Toggle "Pembatalan transaksi mengisi kembali stok" menentukan apakah
+    // stok dikembalikan (dan ledger CANCEL_RESTOCK dicatat).
+    final shouldRestock = cancelFillsNote;
+    if (shouldRestock) {
+      for (final item in trx.items) {
+        _applyLocalStockDelta(item.product.id, item.qty);
+      }
+    }
     notifyListeners();
-    _enqueueWrite((repos) => repos.transactions.cancel(id, restock: false));
+    _enqueueWrite(
+      (repos) => repos.transactions.cancel(id, restock: shouldRestock),
+    );
   }
 
   void updateTransactionNote(String id, String note) {
