@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../app_info.dart';
 import '../theme.dart';
 import '../widgets/artwork.dart';
 import 'root_shell.dart';
@@ -160,7 +161,7 @@ class _SplashScreenState extends State<SplashScreen>
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  'v2.5.20',
+                  EcoAppInfo.versionLabel,
                   style: ecoText(
                     size: 12,
                     color: const Color(0xFF9AA3AD),

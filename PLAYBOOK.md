@@ -18,21 +18,43 @@ Panduan teknis dan papan checkpoint bertahap untuk membangun backend **multi-per
    - `flutter analyze` → **No issues found!**
    - `flutter test` → **All tests passed!** (termasuk unit test baru untuk logika di sub-fase tersebut).
    - Kriteria **Definition of Done (DoD)** fase terpenuhi.
-4. Setelah selesai, perbarui checklist & tabel **Dashboard Progress** di dokumen ini, tambahkan baris di **Log Checkpoint**, lalu lakukan commit.
+4. Setelah selesai, perbarui checklist di Bagian 5, progress per fase & **Total Penyelesaian Proyek** (persentase keseluruhan + progress bar + baris `TOTAL`) di Bagian 2, tambahkan baris di **Log Checkpoint** (Bagian 7), lalu lakukan commit jika diminta.
+
+### Panduan Wajib untuk AI / Model (Aturan Update Persentase)
+
+Setiap kali sebuah sub-fase selesai (`[x]`) atau item sub-fase di Bagian 5 ditambah/dihapus, AI/model **WAJIB** memperbarui keempat bagian berikut secara konsisten dalam giliran yang sama:
+
+1. Checkbox sub-fase terkait di **Bagian 5** (`[ ]` / `[-]` → `[x]`).
+2. Kolom `Status` & `Progress` baris fase terkait di **Bagian 2** (`**XX%** (selesai/total)`).
+3. Banner **Total Penyelesaian Proyek**, progress bar 20 blok, dan baris **`TOTAL`** di **Bagian 2**.
+4. Satu baris baru di **Log Checkpoint** (**Bagian 7**).
+
+**Rumus perhitungan eksak (jangan diperkirakan):**
+- Hitung **hanya** checkbox sub-fase bernomor (`0.1`–`6.3`) di Bagian 5.
+- Persentase per fase: `round(selesai_fase / total_fase * 100)% (selesai_fase/total_fase)`.
+- Persentase keseluruhan proyek: `(total_selesai / total_subfase) * 100`, dibulatkan **1 angka di belakang koma** (saat ini `21 / 36 = 58.3%`).
+- Progress bar 20 blok: `filled = round(persentase / 5)` blok `█` diikuti `(20 - filled)` blok `░` (saat ini `round(58.3 / 5) = 12` blok `█` dan `8` blok `░`).
+- Jumlah fase penuh: hitung jumlah fase yang sudah mencapai `100%` dari total `7` fase (saat ini `3/7`).
+- Status fase: `Belum mulai` jika `0%`, `Berjalan` jika `1%–99%`, `Selesai` jika `100%`. Status baris `TOTAL`: `Selesai` hanya jika seluruh sub-fase `[x]` (`100.0%`).
+- **Jangan** menandai `[x]` atau menaikkan persentase sebelum `flutter analyze` (`No issues found!`) dan `flutter test` (semua lulus) benar-benar berhasil.
 
 ---
 
 ## 2. Dashboard Progress
 
+> **Total Penyelesaian Proyek:** **58.3%** (`21/36` sub-fase selesai · `3/7` fase penuh)  
+> Progress: `[████████████░░░░░░░░] 58.3%`
+
 | Fase | Judul | Status | Progress | Ketergantungan |
 | --- | --- | --- | --- | --- |
-| **Fase 0** | Rekreasi UI Flutter (30 Layar) | Selesai | **100%** | — |
+| **Fase 0** | Rekreasi UI Flutter (30 Layar) | Selesai | **100%** (8/8) | — |
 | **Fase 1** | Database Lokal & Repository Layer (Offline-First) | Selesai | **100%** (6/6) | Fase 0 |
 | **Fase 2** | Logika Bisnis Kasir Lengkap (Core POS Engine) | Selesai | **100%** (7/7) | Fase 1 |
-| **Fase 3** | Backend Pusat Cloudflare (Workers + D1 + R2) & Multi-Device Sync | Belum mulai | **0%** | Fase 1, Fase 2 |
-| **Fase 4** | Impor & Ekspor Excel (XLSX) | Belum mulai | **0%** | Fase 2 |
-| **Fase 5** | Integrasi Hardware & Fitur Native Android | Belum mulai | **0%** | Fase 2, Fase 3 |
-| **Fase 6** | Pencadangan, Tema Dinamis & Rilis Produksi | Belum mulai | **0%** | Fase 3, Fase 5 |
+| **Fase 3** | Backend Pusat Cloudflare (Workers + D1 + R2) & Multi-Device Sync | Belum mulai | **0%** (0/6) | Fase 1, Fase 2 |
+| **Fase 4** | Impor & Ekspor Excel (XLSX) | Belum mulai | **0%** (0/2) | Fase 2 |
+| **Fase 5** | Integrasi Hardware & Fitur Native Android | Belum mulai | **0%** (0/4) | Fase 2, Fase 3 |
+| **Fase 6** | Pencadangan, Tema Dinamis & Rilis Produksi | Belum mulai | **0%** (0/3) | Fase 3, Fase 5 |
+| **TOTAL** | **Keseluruhan Proyek (Fase 0 – Fase 6)** | **Berjalan** | **58.3%** (21/36) | 3/7 fase penuh |
 
 ---
 

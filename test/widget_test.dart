@@ -42,7 +42,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 250));
 
     expect(find.text('Kasir Pintar & Praktis'), findsOneWidget);
-    expect(find.text('v2.5.20'), findsOneWidget);
+    expect(find.text('v1.0.0'), findsOneWidget);
 
     await tester.pumpAndSettle();
     expect(find.text('Pesanan Baru'), findsOneWidget);
@@ -209,7 +209,7 @@ void main() {
     ]) {
       expect(find.text(label), findsOneWidget, reason: 'tile $label');
     }
-    expect(find.text('v2.5.20'), findsOneWidget);
+    expect(find.text('v1.0.0'), findsOneWidget);
 
     // Placeholder dialog.
     await tester.ensureVisible(find.text('Kebijakan Privasi'));

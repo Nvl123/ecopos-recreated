@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../app_info.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'backup_screen.dart';
@@ -123,7 +124,7 @@ class MoreScreen extends StatelessWidget {
             const SizedBox(height: 4),
             Center(
               child: Text(
-                'v2.5.20',
+                EcoAppInfo.versionLabel,
                 style: ecoText(size: 12, color: EcoColors.text),
               ),
             ),
