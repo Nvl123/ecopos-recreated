@@ -27,7 +27,7 @@ Panduan teknis dan papan checkpoint bertahap untuk membangun backend **multi-per
 | Fase | Judul | Status | Progress | Ketergantungan |
 | --- | --- | --- | --- | --- |
 | **Fase 0** | Rekreasi UI Flutter (30 Layar) | Selesai | **100%** | — |
-| **Fase 1** | Database Lokal & Repository Layer (Offline-First) | Sedang berjalan | **67%** (4/6) | Fase 0 |
+| **Fase 1** | Database Lokal & Repository Layer (Offline-First) | Selesai | **100%** (6/6) | Fase 0 |
 | **Fase 2** | Logika Bisnis Kasir Lengkap (Core POS Engine) | Belum mulai | **0%** | Fase 1 |
 | **Fase 3** | Backend Pusat Cloudflare (Workers + D1 + R2) & Multi-Device Sync | Belum mulai | **0%** | Fase 1, Fase 2 |
 | **Fase 4** | Impor & Ekspor Excel (XLSX) | Belum mulai | **0%** | Fase 2 |
@@ -147,8 +147,8 @@ Acuan riil dari dataset `ecopos-database`: **`ecopos_products.csv`** (**5.193 ba
 - [x] **1.2** Buat layer `Repository` (`lib/data/repositories/`) untuk `Product`, `Category`, `Unit`, `PaymentMethod`, `Customer`, `Discount`, `Transaction`, `Settings`, dan `Cart` (termasuk operasi *batch insert/upsert* dalam satu transaksi SQLite untuk impor 5.000+ baris).
 - [x] **1.3** Siapkan seeder awal yang hanya dijalankan sekali ketika database masih kosong (bisa diaktifkan/dimatikan lewat flag demo).
 - [x] **1.4** Migrasi `EcoState` agar membaca & menulis melalui repository (bukan list hardcoded in-memory), dan ganti judul statis `Produk (4327)` menjadi jumlah dinamis `Produk (N)`.
-- [ ] **1.5** Simpan **Keranjang Aktif** dan **Draft Transaksi** (`save` icon di Tambah Transaksi & Checkout) ke `active_carts`.
-- [ ] **1.6** Tambah unit test CRUD untuk setiap repository & pastikan seluruh widget test tetap hijau.
+- [x] **1.5** Simpan **Keranjang Aktif** dan **Draft Transaksi** (`save` icon di Tambah Transaksi & Checkout) ke `active_carts`.
+- [x] **1.6** Tambah unit test CRUD untuk setiap repository & pastikan seluruh widget test tetap hijau.
 
 **Definition of Done Fase 1:**
 - Menutup lalu membuka ulang aplikasi **tidak menghilangkan** produk, kategori, pelanggan, diskon, pengaturan, keranjang, maupun transaksi.
@@ -269,4 +269,6 @@ Acuan riil dari dataset `ecopos-database`: **`ecopos_products.csv`** (**5.193 ba
 | 2026-12-30 | — | Fase 1.2 | Implementasi 9 repository + `EcoRepositories` + helper `sync_outbox` + batch upsert 5.200 produk idempoten + 7 unit test baru (`13/13` test lulus) |
 | 2026-12-30 | — | Branding | Logo resmi `eco pos`, icon aplikasi Android (legacy + adaptive) & Web, native launch screen, dan `SplashScreen` animasi Flutter |
 | 2026-12-30 | — | Fase 1.3 | Implementasi `DatabaseSeeder` idempoten dengan flag `seedDemoData`, sentinel `db_initialized_v1`, dan 4 unit test (`18/18` test lulus) |
-| 2026-12-30 | — | Fase 1.4 | Migrasi `EcoState` & `main.dart` ke `EcoRepositories` (antrean tulis FIFO + reload SQLite), sinkronisasi `UnitsScreen`, judul dinamis `Produk (N)` + `warningLimit`, serta 2 test baru persistensi & widget SQLite (`20/20` test lulus) |
+| 2026-12-30 | `7842b15` | Fase 1.4 | Migrasi `EcoState` & `main.dart` ke `EcoRepositories` (antrean tulis FIFO + reload SQLite), sinkronisasi `UnitsScreen`, judul dinamis `Produk (N)` + `warningLimit`, serta 2 test baru persistensi & widget SQLite (`20/20` test lulus) |
+| 2027-01-01 | - | Fase 1.5 | Persistensi keranjang aktif & draft transaksi ke `active_carts` (`saveCartAsDraft`, `loadDraftToCart`, `deleteDraftCart`), wiring ikon `save` di `AddTransactionScreen`/`CheckoutScreen`, kartu draft di `HomeScreen`, dan 2 test baru (`22/22` test lulus) |
+| 2027-01-01 | - | Fase 1.6 | 20 unit test CRUD menyeluruh untuk 9 repository (`Category`, `Unit`, `PaymentMethod`, `Product`, `Customer`, `Discount`, `Transaction`, `Settings`, `Cart`) termasuk soft delete, batch, filter, ledger stok, outbox, dan idempotensi; `flutter analyze` bersih & `42/42` test lulus (termasuk seluruh widget test) |

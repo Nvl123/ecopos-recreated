@@ -80,6 +80,8 @@ class EcoState extends ChangeNotifier {
       includeCancelled: true,
     );
     final loadedSettings = await repos.settings.getAll();
+    final loadedCurrentCart = await repos.carts.getCurrentCart();
+    final loadedDrafts = await repos.carts.getAll(isDraft: true);
 
     _categoryItems
       ..clear()
@@ -102,6 +104,14 @@ class EcoState extends ChangeNotifier {
     _transactions
       ..clear()
       ..addAll(loadedTransactions);
+    _cart
+      ..clear()
+      ..addAll(loadedCurrentCart?.items ?? const []);
+    _cartNote = loadedCurrentCart?.note ?? '';
+    _cartCustomer = loadedCurrentCart?.customerName ?? 'Tidak ada';
+    _draftCarts
+      ..clear()
+      ..addAll(loadedDrafts);
     _invoiceCounter = _transactions.length;
     _applySettings(loadedSettings);
     notifyListeners();
@@ -285,9 +295,18 @@ class EcoState extends ChangeNotifier {
 
   void deleteProduct(String id) {
     _products.removeWhere((item) => item.id == id);
+    final cartCountBefore = _cart.length;
     _cart.removeWhere((item) => item.product.id == id);
+    final cartChanged = _cart.length != cartCountBefore;
     notifyListeners();
     _enqueueWrite((repos) => repos.products.softDelete(id));
+    if (cartChanged) {
+      if (_cart.isEmpty) {
+        _cartNote = '';
+        _cartCustomer = 'Tidak ada';
+      }
+      _persistCurrentCart();
+    }
   }
 
   void updateProductStock(String id, int stock) {
@@ -309,11 +328,21 @@ class EcoState extends ChangeNotifier {
       ];
 
   // ---------------------------------------------------------------------------
-  // Cart
+  // Cart & Drafts
   // ---------------------------------------------------------------------------
   final List<CartItem> _cart = [];
+  final List<ActiveCartRecord> _draftCarts = [];
+  String _cartNote = '';
+  String _cartCustomer = 'Tidak ada';
 
   UnmodifiableListView<CartItem> get cart => UnmodifiableListView(_cart);
+
+  UnmodifiableListView<ActiveCartRecord> get draftCarts =>
+      UnmodifiableListView(_draftCarts);
+
+  String get cartNote => _cartNote;
+
+  String get cartCustomer => _cartCustomer;
 
   bool get hasCartItems => _cart.isNotEmpty;
 
@@ -328,16 +357,41 @@ class EcoState extends ChangeNotifier {
     return 0;
   }
 
+  void _persistCurrentCart() {
+    if (_cart.isEmpty) {
+      _enqueueWrite((repos) => repos.carts.clearCurrentCart());
+      return;
+    }
+    final snapshot = _cart.map((e) => e.copy()).toList(growable: false);
+    final note = _cartNote;
+    final customer = _cartCustomer;
+    final updatedAt = DateTime.now();
+    _enqueueWrite(
+      (repos) => repos.carts.saveCart(
+        ActiveCartRecord(
+          id: CartRepository.currentCartId,
+          items: snapshot,
+          customerName: customer,
+          note: note,
+          isDraft: false,
+          updatedAt: updatedAt,
+        ),
+      ),
+    );
+  }
+
   void addToCart(Product product) {
     for (final item in _cart) {
       if (item.product.id == product.id) {
         item.qty++;
         notifyListeners();
+        _persistCurrentCart();
         return;
       }
     }
     _cart.add(CartItem(product: product));
     notifyListeners();
+    _persistCurrentCart();
   }
 
   void decrementFromCart(String productId) {
@@ -347,8 +401,13 @@ class EcoState extends ChangeNotifier {
       _cart[index].qty--;
     } else {
       _cart.removeAt(index);
+      if (_cart.isEmpty) {
+        _cartNote = '';
+        _cartCustomer = 'Tidak ada';
+      }
     }
     notifyListeners();
+    _persistCurrentCart();
   }
 
   void setCartQty(String productId, int qty) {
@@ -356,21 +415,36 @@ class EcoState extends ChangeNotifier {
     if (index == -1) return;
     if (qty <= 0) {
       _cart.removeAt(index);
+      if (_cart.isEmpty) {
+        _cartNote = '';
+        _cartCustomer = 'Tidak ada';
+      }
     } else {
       _cart[index].qty = qty;
     }
     notifyListeners();
+    _persistCurrentCart();
   }
 
   void removeFromCart(String productId) {
     _cart.removeWhere((item) => item.product.id == productId);
+    if (_cart.isEmpty) {
+      _cartNote = '';
+      _cartCustomer = 'Tidak ada';
+    }
     notifyListeners();
+    _persistCurrentCart();
   }
 
   void clearCart() {
-    if (_cart.isEmpty) return;
+    if (_cart.isEmpty && _cartNote.isEmpty && _cartCustomer == 'Tidak ada') {
+      return;
+    }
     _cart.clear();
+    _cartNote = '';
+    _cartCustomer = 'Tidak ada';
     notifyListeners();
+    _persistCurrentCart();
   }
 
   /// Used by "Pesan Ulang" on a transaction detail screen.
@@ -378,7 +452,116 @@ class EcoState extends ChangeNotifier {
     _cart
       ..clear()
       ..addAll(items.map((item) => item.copy()));
+    _cartNote = '';
+    _cartCustomer = 'Tidak ada';
     notifyListeners();
+    _persistCurrentCart();
+  }
+
+  /// Saves the active cart as a persistent draft transaction and clears the
+  /// running cart. Returns `null` when the cart is empty.
+  ActiveCartRecord? saveCartAsDraft({
+    String? label,
+    String? note,
+    String? customer,
+  }) {
+    if (_cart.isEmpty) return null;
+    final resolvedNote = (note ?? _cartNote).trim();
+    final rawCustomer = (customer ?? _cartCustomer).trim();
+    final resolvedCustomer = rawCustomer.isEmpty ? 'Tidak ada' : rawCustomer;
+    final rawLabel = label?.trim() ?? '';
+    final resolvedLabel = rawLabel.isNotEmpty
+        ? rawLabel
+        : (resolvedCustomer != 'Tidak ada'
+            ? resolvedCustomer
+            : 'Draft #${_draftCarts.length + 1}');
+    final snapshot = _cart.map((item) => item.copy()).toList(growable: false);
+    final draft = ActiveCartRecord(
+      id: newId(),
+      label: resolvedLabel,
+      items: snapshot,
+      customerName: resolvedCustomer,
+      note: resolvedNote,
+      isDraft: true,
+      updatedAt: DateTime.now(),
+    );
+
+    _draftCarts.insert(0, draft);
+    _cart.clear();
+    _cartNote = '';
+    _cartCustomer = 'Tidak ada';
+    notifyListeners();
+
+    _enqueueWrite((repos) async {
+      await repos.carts.saveCart(draft);
+      await repos.carts.clearCurrentCart();
+    });
+    return draft;
+  }
+
+  /// Restores a saved draft back into the active cart. If another cart is
+  /// currently active, it is parked as a draft first so no items are lost.
+  bool loadDraftToCart(String draftId) {
+    final index = _draftCarts.indexWhere((d) => d.id == draftId);
+    if (index == -1) return false;
+    final draft = _draftCarts.removeAt(index);
+
+    ActiveCartRecord? parkedDraft;
+    if (_cart.isNotEmpty) {
+      final rawCustomer = _cartCustomer.trim();
+      final parkedCustomer = rawCustomer.isEmpty ? 'Tidak ada' : rawCustomer;
+      final parkedLabel = parkedCustomer != 'Tidak ada'
+          ? parkedCustomer
+          : 'Draft #${_draftCarts.length + 1}';
+      parkedDraft = ActiveCartRecord(
+        id: newId(),
+        label: parkedLabel,
+        items: _cart.map((item) => item.copy()).toList(growable: false),
+        customerName: parkedCustomer,
+        note: _cartNote.trim(),
+        isDraft: true,
+        updatedAt: DateTime.now(),
+      );
+      _draftCarts.insert(0, parkedDraft);
+    }
+
+    _cart
+      ..clear()
+      ..addAll(draft.items.map((item) => item.copy()));
+    _cartNote = draft.note;
+    _cartCustomer = draft.customerName;
+    final restoredSnapshot =
+        _cart.map((item) => item.copy()).toList(growable: false);
+    final restoredNote = _cartNote;
+    final restoredCustomer = _cartCustomer;
+    final restoredAt = DateTime.now();
+    notifyListeners();
+
+    _enqueueWrite((repos) async {
+      if (parkedDraft != null) {
+        await repos.carts.saveCart(parkedDraft);
+      }
+      await repos.carts.deleteCart(draftId);
+      await repos.carts.saveCart(
+        ActiveCartRecord(
+          id: CartRepository.currentCartId,
+          items: restoredSnapshot,
+          customerName: restoredCustomer,
+          note: restoredNote,
+          isDraft: false,
+          updatedAt: restoredAt,
+        ),
+      );
+    });
+    return true;
+  }
+
+  void deleteDraftCart(String draftId) {
+    final index = _draftCarts.indexWhere((d) => d.id == draftId);
+    if (index == -1) return;
+    _draftCarts.removeAt(index);
+    notifyListeners();
+    _enqueueWrite((repos) => repos.carts.deleteCart(draftId));
   }
 
   // ---------------------------------------------------------------------------
@@ -436,10 +619,13 @@ class EcoState extends ChangeNotifier {
     );
     _transactions.insert(0, record);
     _cart.clear();
+    _cartNote = '';
+    _cartCustomer = 'Tidak ada';
     notifyListeners();
     _enqueueWrite(
       (repos) => repos.transactions.create(record, adjustStock: false),
     );
+    _persistCurrentCart();
     return record;
   }
 

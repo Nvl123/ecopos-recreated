@@ -43,9 +43,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     super.didChangeDependencies();
     if (!_initialized) {
       _initialized = true;
-      final total = EcoScope.read(context).cartTotal;
+      final state = EcoScope.read(context);
+      final total = state.cartTotal;
       _paid = total;
       _paidController = TextEditingController(text: formatNumber(total));
+      _noteController.text = state.cartNote;
+      _customer = state.cartCustomer;
     }
   }
 
@@ -142,6 +145,21 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     showEcoSnack(context, 'Fitur $feature belum tersedia pada demo UI ini');
   }
 
+  void _saveDraft() {
+    final state = EcoScope.read(context);
+    if (!state.hasCartItems) {
+      showEcoSnack(context, 'Keranjang masih kosong');
+      return;
+    }
+    final draft = state.saveCartAsDraft(
+      note: _noteController.text.trim(),
+      customer: _customer,
+    );
+    if (draft == null) return;
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    showEcoSnack(context, 'Draft "${draft.label}" disimpan');
+  }
+
   void _pay() {
     if (_submitting) return;
     final state = EcoScope.read(context);
@@ -194,10 +212,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 EcoIconButton(
                   icon: Icons.save_rounded,
                   tooltip: 'Simpan draft',
-                  onTap: () => showEcoSnack(
-                    context,
-                    'Draft transaksi disimpan (demo)',
-                  ),
+                  onTap: _saveDraft,
                 ),
               ],
             ),

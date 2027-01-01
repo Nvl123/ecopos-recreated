@@ -152,6 +152,21 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     );
   }
 
+  void _saveDraft() {
+    final state = EcoScope.read(context);
+    if (!state.hasCartItems) {
+      showEcoSnack(
+        context,
+        'Keranjang masih kosong. Tambahkan produk terlebih dahulu.',
+      );
+      return;
+    }
+    final draft = state.saveCartAsDraft();
+    if (draft == null) return;
+    Navigator.of(context).maybePop();
+    showEcoSnack(context, 'Draft "${draft.label}" disimpan');
+  }
+
   void _goToCheckout() {
     final state = EcoScope.read(context);
     if (!state.hasCartItems) {
@@ -238,10 +253,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
       bottom: _CartBottomSheet(
         total: state.cartTotal,
         onOpenCart: _openCartSheet,
-        onSave: () => showEcoSnack(
-          context,
-          'Keranjang disimpan sebagai draft (demo)',
-        ),
+        onSave: _saveDraft,
         onCheckout: _goToCheckout,
       ),
       body: Column(

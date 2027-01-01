@@ -321,4 +321,7 @@ class ActiveCartRecord {
   final String note;
   final bool isDraft;
   final DateTime updatedAt;
+
+  int get itemCount => items.fold<int>(0, (sum, item) => sum + item.qty);
+  int get total => items.fold<int>(0, (sum, item) => sum + item.subtotal);
 }

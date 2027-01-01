@@ -117,7 +117,16 @@ class HomeScreen extends StatelessWidget {
               cartCount: state.cartCount,
               cartTotal: state.cartTotal,
               items: state.cart,
+              drafts: state.draftCarts,
               onResume: () => _openOrder(context),
+              onResumeDraft: (draft) {
+                state.loadDraftToCart(draft.id);
+                _openOrder(context);
+              },
+              onDeleteDraft: (draft) {
+                state.deleteDraftCart(draft.id);
+                showEcoSnack(context, 'Draft "${draft.label}" dihapus');
+              },
             ),
             const SizedBox(height: 28),
           ],
@@ -238,17 +247,24 @@ class _ActiveCartSection extends StatelessWidget {
     required this.cartCount,
     required this.cartTotal,
     required this.items,
+    required this.drafts,
     required this.onResume,
+    required this.onResumeDraft,
+    required this.onDeleteDraft,
   });
 
   final int cartCount;
   final int cartTotal;
   final List<CartItem> items;
+  final List<ActiveCartRecord> drafts;
   final VoidCallback onResume;
+  final ValueChanged<ActiveCartRecord> onResumeDraft;
+  final ValueChanged<ActiveCartRecord> onDeleteDraft;
 
   @override
   Widget build(BuildContext context) {
     final hasItems = items.isNotEmpty;
+    final hasAny = hasItems || drafts.isNotEmpty;
     return Container(
       width: double.infinity,
       constraints: const BoxConstraints(minHeight: 179),
@@ -266,7 +282,7 @@ class _ActiveCartSection extends StatelessWidget {
               color: EcoColors.blueGray,
             ),
           ),
-          if (!hasItems) ...[
+          if (!hasAny) ...[
             const SizedBox(height: 14),
             const Center(
               child: Icon(
@@ -284,78 +300,89 @@ class _ActiveCartSection extends StatelessWidget {
             ),
             const SizedBox(height: 22),
           ] else ...[
-            const SizedBox(height: 10),
-            Material(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: onResume,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: EcoColors.greenPale,
-                          borderRadius: BorderRadius.circular(11),
+            if (hasItems) ...[
+              const SizedBox(height: 10),
+              Material(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: onResume,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: EcoColors.greenPale,
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          alignment: Alignment.center,
+                          child: const Icon(
+                            Icons.shopping_bag_rounded,
+                            size: 24,
+                            color: EcoColors.greenDeep,
+                          ),
                         ),
-                        alignment: Alignment.center,
-                        child: const Icon(
-                          Icons.shopping_bag_rounded,
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '$cartCount item di keranjang',
+                                style: ecoText(
+                                  size: 14.5,
+                                  weight: FontWeight.w700,
+                                  color: const Color(0xFF666666),
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                'Total ${formatRupiah(cartTotal)}',
+                                style: ecoText(
+                                  size: 13,
+                                  weight: FontWeight.w700,
+                                  color: EcoColors.cyan,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                _itemsSummary(items),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: ecoText(
+                                  size: 12,
+                                  color: EcoColors.textSoft,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        const Icon(
+                          Icons.arrow_forward_rounded,
                           size: 24,
-                          color: EcoColors.greenDeep,
+                          color: EcoColors.blueGray,
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              '$cartCount item di keranjang',
-                              style: ecoText(
-                                size: 14.5,
-                                weight: FontWeight.w700,
-                                color: const Color(0xFF666666),
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              'Total ${formatRupiah(cartTotal)}',
-                              style: ecoText(
-                                size: 13,
-                                weight: FontWeight.w700,
-                                color: EcoColors.cyan,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              _itemsSummary(),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: ecoText(
-                                size: 12,
-                                color: EcoColors.textSoft,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      const Icon(
-                        Icons.arrow_forward_rounded,
-                        size: 24,
-                        color: EcoColors.blueGray,
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
+            ],
+            for (final draft in drafts) ...[
+              const SizedBox(height: 10),
+              _DraftCartCard(
+                draft: draft,
+                summary: _itemsSummary(draft.items),
+                onResume: () => onResumeDraft(draft),
+                onDelete: () => onDeleteDraft(draft),
+              ),
+            ],
             const SizedBox(height: 6),
           ],
         ],
@@ -363,12 +390,123 @@ class _ActiveCartSection extends StatelessWidget {
     );
   }
 
-  String _itemsSummary() {
-    final names = items
+  String _itemsSummary(List<CartItem> list) {
+    final names = list
         .take(2)
         .map((item) => '${item.qty} ${item.product.name}')
         .join(', ');
-    final remaining = items.length - 2;
+    final remaining = list.length - 2;
     return remaining > 0 ? '$names +$remaining lainnya' : names;
+  }
+}
+
+class _DraftCartCard extends StatelessWidget {
+  const _DraftCartCard({
+    required this.draft,
+    required this.summary,
+    required this.onResume,
+    required this.onDelete,
+  });
+
+  final ActiveCartRecord draft;
+  final String summary;
+  final VoidCallback onResume;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = draft.label.trim().isEmpty ? 'Draft' : draft.label.trim();
+    final detailText = draft.note.trim().isEmpty
+        ? summary
+        : '$summary · ${draft.note.trim()}';
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onResume,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 6, 12),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFFF4D6),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                alignment: Alignment.center,
+                child: const Icon(
+                  Icons.save_rounded,
+                  size: 22,
+                  color: Color(0xFFB7791F),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: ecoText(
+                              size: 14.5,
+                              weight: FontWeight.w700,
+                              color: const Color(0xFF666666),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '· ${draft.itemCount} item',
+                          style: ecoText(
+                            size: 12,
+                            color: EcoColors.textSoft,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'Total ${formatRupiah(draft.total)}',
+                      style: ecoText(
+                        size: 13,
+                        weight: FontWeight.w700,
+                        color: EcoColors.cyan,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      detailText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ecoText(
+                        size: 12,
+                        color: EcoColors.textSoft,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              EcoIconButton(
+                icon: Icons.delete_outline_rounded,
+                tooltip: 'Hapus draft',
+                color: EcoColors.textSoft,
+                size: 22,
+                boxSize: 38,
+                onTap: onDelete,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

@@ -217,4 +217,147 @@ void main() {
     });
     state.dispose();
   });
+
+  test('Keranjang aktif dan draft transaksi bertahan saat restart', () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    final repos = EcoRepositories(db);
+    addTearDown(db.close);
+
+    final state1 = EcoState(repositories: repos);
+    addTearDown(state1.dispose);
+    await state1.initialize();
+
+    final p1 = state1.products.first; // 73.000
+    final p2 = state1.products[1]; // 27.000
+    state1.addToCart(p1);
+    state1.addToCart(p2);
+    state1.setCartQty(p1.id, 2);
+    await state1.flushPendingWrites();
+
+    // Restart 1: keranjang aktif bertahan.
+    final state2 = EcoState(repositories: repos);
+    addTearDown(state2.dispose);
+    await state2.initialize();
+
+    expect(state2.cartCount, 3);
+    expect(state2.cartTotal, 173000);
+    expect(state2.draftCarts, isEmpty);
+
+    // Simpan sebagai draft.
+    final draft = state2.saveCartAsDraft(
+      label: 'Meja 2',
+      note: 'Tanpa es',
+      customer: 'Ibu Sari',
+    );
+    expect(draft, isNotNull);
+    await state2.flushPendingWrites();
+
+    // Restart 2: keranjang kosong & draft tersimpan utuh.
+    final state3 = EcoState(repositories: repos);
+    addTearDown(state3.dispose);
+    await state3.initialize();
+
+    expect(state3.hasCartItems, isFalse);
+    expect(state3.draftCarts.length, 1);
+    expect(state3.draftCarts.single.label, 'Meja 2');
+    expect(state3.draftCarts.single.note, 'Tanpa es');
+    expect(state3.draftCarts.single.customerName, 'Ibu Sari');
+    expect(state3.draftCarts.single.total, 173000);
+    expect(state3.draftCarts.single.itemCount, 3);
+
+    // Pulihkan draft ke keranjang aktif.
+    expect(state3.loadDraftToCart(draft!.id), isTrue);
+    await state3.flushPendingWrites();
+
+    // Restart 3: draft terhapus & keranjang aktif memulihkan item + metadata.
+    final state4 = EcoState(repositories: repos);
+    addTearDown(state4.dispose);
+    await state4.initialize();
+
+    expect(state4.draftCarts, isEmpty);
+    expect(state4.cartCount, 3);
+    expect(state4.cartTotal, 173000);
+    expect(state4.cartNote, 'Tanpa es');
+    expect(state4.cartCustomer, 'Ibu Sari');
+
+    // Selesaikan transaksi -> keranjang aktif ikut bersih di SQLite.
+    state4.addTransaction(
+      paid: 200000,
+      method: 'Cash',
+      note: state4.cartNote,
+      printNote: true,
+      customer: state4.cartCustomer,
+    );
+    await state4.flushPendingWrites();
+    expect(await repos.carts.getCurrentCart(), isNull);
+
+    // Simpan draft kedua lalu hapus -> pastikan ikut terhapus di SQLite.
+    state4.addToCart(state4.products.first);
+    final draft2 = state4.saveCartAsDraft(label: 'Hapus Saya');
+    expect(draft2, isNotNull);
+    await state4.flushPendingWrites();
+    expect((await repos.carts.getAll(isDraft: true)).length, 1);
+
+    state4.deleteDraftCart(draft2!.id);
+    await state4.flushPendingWrites();
+    expect(await repos.carts.getAll(), isEmpty);
+  });
+
+  testWidgets('Alur UI simpan, lanjutkan, dan hapus draft transaksi', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 704);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final state = EcoState();
+    addTearDown(state.dispose);
+
+    await tester.pumpWidget(EcoApp(state: state, showSplash: false));
+    await tester.pumpAndSettle();
+    expect(find.text('Tidak ada keranjang yang aktif'), findsOneWidget);
+
+    // Buka Pesanan Baru -> tambah 2x produk -> simpan draft.
+    await tester.tap(find.text('Pesanan Baru'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1 Ds ABC Botol 200'));
+    await tester.pump();
+    await tester.tap(find.text('1 Ds ABC Botol 200'));
+    await tester.pumpAndSettle();
+    expect(find.text('Rp146.000'), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.save_rounded));
+    await tester.pumpAndSettle();
+
+    // Kembali ke Beranda: kartu Draft #1 tampil.
+    expect(find.text('Pesanan Baru'), findsOneWidget);
+    expect(find.text('Tidak ada keranjang yang aktif'), findsNothing);
+    expect(find.text('Draft #1'), findsOneWidget);
+    expect(find.text('Total Rp146.000'), findsOneWidget);
+
+    // Tap kartu draft -> terbuka Tambah Transaksi dengan total terpulihkan.
+    await tester.tap(find.text('Draft #1'));
+    await tester.pumpAndSettle();
+    expect(find.text('Tambah Transaksi'), findsOneWidget);
+    expect(find.text('Rp146.000'), findsOneWidget);
+
+    // Lanjut ke Checkout -> isi catatan -> simpan draft dari AppBar.
+    await tester.tap(find.text('Rp146.000'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('RINCIAN'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).first, 'Bungkus terpisah');
+    await tester.tap(find.byIcon(Icons.save_rounded));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Draft #1'), findsOneWidget);
+    expect(find.textContaining('Bungkus terpisah'), findsOneWidget);
+
+    // Hapus draft dari Beranda -> kembali ke placeholder kosong.
+    await tester.tap(find.byIcon(Icons.delete_outline_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Tidak ada keranjang yang aktif'), findsOneWidget);
+    expect(state.draftCarts, isEmpty);
+  });
 }
