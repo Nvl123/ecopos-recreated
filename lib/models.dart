@@ -187,6 +187,14 @@ class TransactionRecord {
     this.status = 'LUNAS',
     this.type = 'INCOME',
     this.totalAmount,
+    this.subtotalAmount,
+    this.discountAmount = 0,
+    this.shippingFee = 0,
+    this.serviceFee = 0,
+    this.taxAmount = 0,
+    this.taxInclusive = false,
+    this.countTaxAsIncome = false,
+    this.totalCostAmount,
   });
 
   final String id;
@@ -204,18 +212,50 @@ class TransactionRecord {
   /// pengeluaran manual.
   final String type;
 
-  /// Total tersimpan untuk transaksi manual yang tidak memiliki daftar item.
-  /// Jika `null`, total dihitung dari [items].
+  /// Total tersimpan untuk transaksi manual atau hasil kalkulasi checkout.
+  /// Jika `null`, total dihitung dari [subtotal], diskon, biaya, dan pajak.
   final int? totalAmount;
+
+  final int? subtotalAmount;
+  final int discountAmount;
+  final int shippingFee;
+  final int serviceFee;
+  final int taxAmount;
+  final bool taxInclusive;
+  final bool countTaxAsIncome;
+  final int? totalCostAmount;
 
   bool get isExpense => type == 'EXPENSE';
   bool get isIncome => !isExpense;
   bool get isManual => items.isEmpty;
+  bool get hasAdjustments =>
+      discountAmount > 0 ||
+      shippingFee > 0 ||
+      serviceFee > 0 ||
+      taxAmount > 0;
 
+  int get subtotal =>
+      subtotalAmount ??
+      (items.isEmpty
+          ? (totalAmount ?? 0)
+          : items.fold<int>(0, (sum, item) => sum + item.subtotal));
   int get total =>
-      totalAmount ?? items.fold<int>(0, (sum, item) => sum + item.subtotal);
-  int get cost => 0;
-  int get profit => isExpense ? -total : total - cost;
+      totalAmount ??
+      (subtotal -
+          discountAmount +
+          shippingFee +
+          serviceFee +
+          (taxInclusive ? 0 : taxAmount));
+  int get cost => isExpense
+      ? 0
+      : (totalCostAmount ??
+            items.fold<int>(
+              0,
+              (sum, item) => sum + (item.product.costPrice * item.qty),
+            ));
+  int get revenue =>
+      isExpense ? 0 : (countTaxAsIncome ? total : (total - taxAmount));
+  int get profit => isExpense ? -total : (revenue - cost);
   int get change => paid > total ? paid - total : 0;
   int get totalQty => items.fold<int>(0, (sum, item) => sum + item.qty);
   bool get isCancelled => status == 'DIBATALKAN';

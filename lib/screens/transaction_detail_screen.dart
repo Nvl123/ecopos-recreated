@@ -257,7 +257,38 @@ class _InfoTab extends StatelessWidget {
                   color: headingGreen,
                 ),
                 const SizedBox(height: 10),
-                _GreenRow(label: 'Subtotal', value: formatRupiah(trx.total)),
+                _GreenRow(
+                  label: 'Subtotal',
+                  value: formatRupiah(trx.subtotal),
+                ),
+                if (trx.discountAmount > 0) ...[
+                  const SizedBox(height: 8),
+                  _GreenRow(
+                    label: 'Diskon',
+                    value: '-${formatRupiah(trx.discountAmount)}',
+                  ),
+                ],
+                if (trx.shippingFee > 0) ...[
+                  const SizedBox(height: 8),
+                  _GreenRow(
+                    label: 'Pengiriman',
+                    value: formatRupiah(trx.shippingFee),
+                  ),
+                ],
+                if (trx.serviceFee > 0) ...[
+                  const SizedBox(height: 8),
+                  _GreenRow(
+                    label: 'Layanan',
+                    value: formatRupiah(trx.serviceFee),
+                  ),
+                ],
+                if (trx.taxAmount > 0) ...[
+                  const SizedBox(height: 8),
+                  _GreenRow(
+                    label: trx.taxInclusive ? 'Pajak (Inklusif)' : 'Pajak',
+                    value: formatRupiah(trx.taxAmount),
+                  ),
+                ],
                 const SizedBox(height: 8),
                 Row(
                   children: [
@@ -593,6 +624,33 @@ class _ProdukTab extends StatelessWidget {
                 const SizedBox(height: 6),
                 const DashedDivider(color: Color(0xFFC4B1A2)),
                 const SizedBox(height: 12),
+                if (trx.hasAdjustments) ...[
+                  _ProdukSummaryRow(
+                    label: 'Subtotal',
+                    value: formatRupiah(trx.subtotal),
+                  ),
+                  if (trx.discountAmount > 0)
+                    _ProdukSummaryRow(
+                      label: 'Diskon',
+                      value: '-${formatRupiah(trx.discountAmount)}',
+                    ),
+                  if (trx.shippingFee > 0)
+                    _ProdukSummaryRow(
+                      label: 'Pengiriman',
+                      value: formatRupiah(trx.shippingFee),
+                    ),
+                  if (trx.serviceFee > 0)
+                    _ProdukSummaryRow(
+                      label: 'Layanan',
+                      value: formatRupiah(trx.serviceFee),
+                    ),
+                  if (trx.taxAmount > 0)
+                    _ProdukSummaryRow(
+                      label: trx.taxInclusive ? 'Pajak (Inklusif)' : 'Pajak',
+                      value: formatRupiah(trx.taxAmount),
+                    ),
+                  const SizedBox(height: 8),
+                ],
                 Row(
                   children: [
                     Expanded(
@@ -639,6 +697,43 @@ class _ProdukTab extends StatelessWidget {
               ],
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ProdukSummaryRow extends StatelessWidget {
+  const _ProdukSummaryRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: ecoText(
+                size: 14,
+                color: EcoColors.brown,
+                height: 1.15,
+              ),
+            ),
+          ),
+          Text(
+            value,
+            style: ecoText(
+              size: 14,
+              weight: FontWeight.w700,
+              color: EcoColors.brown,
+              height: 1.15,
+            ),
+          ),
         ],
       ),
     );

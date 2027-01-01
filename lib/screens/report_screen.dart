@@ -115,11 +115,14 @@ class _ReportScreenState extends State<ReportScreen> {
     final count = filtered.length;
     final revenue = filtered
         .where((trx) => trx.isIncome)
-        .fold<int>(0, (sum, trx) => sum + trx.total);
+        .fold<int>(0, (sum, trx) => sum + trx.revenue);
     final expense = filtered
         .where((trx) => trx.isExpense)
         .fold<int>(0, (sum, trx) => sum + trx.total);
-    final profit = revenue - expense;
+    final totalCost = filtered
+        .where((trx) => trx.isIncome)
+        .fold<int>(0, (sum, trx) => sum + trx.cost);
+    final profit = revenue - totalCost - expense;
     final unsettled = filtered
         .where((trx) => trx.isIncome && !trx.isPaidOff)
         .fold<int>(0, (sum, trx) => sum + (trx.total - trx.paid));

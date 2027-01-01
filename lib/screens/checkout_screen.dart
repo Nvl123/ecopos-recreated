@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../domain/pricing_calculator.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
@@ -27,8 +28,18 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   bool _manualInvoice = false;
   bool _scheduleEnabled = false;
   bool _submitting = false;
+  bool _paidManuallyEdited = false;
   String _customer = 'Tidak ada';
   String _method = 'Cash';
+
+  // Opt-in checkout adjustments (computed via PricingCalculator).
+  DiscountItem? _selectedDiscount;
+  bool _shippingApplied = false;
+  int _shippingFeeOverride = 0;
+  bool _serviceApplied = false;
+  int _serviceFeePercentOverride = 0;
+  bool _taxApplied = false;
+  int _taxPercentOverride = 0;
 
   static const List<int> _percents = [0, 25, 50, 100];
   static const List<String> _customers = [
@@ -60,13 +71,143 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     super.dispose();
   }
 
-  void _setPaid(int value) {
+  void _setPaid(int value, {bool manual = true}) {
     setState(() {
+      if (manual) _paidManuallyEdited = true;
       _paid = value;
       _paidController.text = formatNumber(value);
       _paidController.selection = TextSelection.collapsed(
         offset: _paidController.text.length,
       );
+    });
+  }
+
+  PricingBreakdown _computePricing(EcoState state) {
+    return PricingCalculator.calculate(
+      PricingInput(
+        items: state.cart,
+        discount: _selectedDiscount,
+        shippingFee: _shippingApplied ? _shippingFeeOverride : 0,
+        serviceFeePercent: _serviceApplied ? _serviceFeePercentOverride : 0,
+        taxPercent: _taxApplied ? _taxPercentOverride : 0,
+        includeShippingInTax: state.includeShippingInTax,
+        includeServiceInTax: state.includeServiceInTax,
+        taxInclusive: state.taxInclusive,
+        countTaxAsIncome: state.countTaxAsIncome,
+      ),
+    );
+  }
+
+  void _syncPaidToTotalIfAuto(EcoState state) {
+    if (_paidManuallyEdited) return;
+    final nextTotal = _computePricing(state).grandTotal;
+    _paid = nextTotal;
+    _paidController.text = formatNumber(nextTotal);
+    _paidController.selection = TextSelection.collapsed(
+      offset: _paidController.text.length,
+    );
+  }
+
+  Future<void> _editShipping(EcoState state) async {
+    final initial = _shippingApplied ? _shippingFeeOverride : state.shippingFee;
+    final result = await showModalBottomSheet<int?>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _NumericAdjustmentSheet(
+        title: 'Biaya Pengiriman',
+        label: 'Nominal pengiriman',
+        initialValue: initial,
+        prefixText: 'Rp ',
+        hasActiveValue: _shippingApplied,
+      ),
+    );
+    if (result == null || !mounted) return;
+    setState(() {
+      if (result < 0) {
+        _shippingApplied = false;
+        _shippingFeeOverride = 0;
+      } else {
+        _shippingApplied = result > 0;
+        _shippingFeeOverride = result;
+      }
+      _syncPaidToTotalIfAuto(state);
+    });
+  }
+
+  Future<void> _editService(EcoState state) async {
+    final initial =
+        _serviceApplied ? _serviceFeePercentOverride : state.serviceFeePercent;
+    final result = await showModalBottomSheet<int?>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _NumericAdjustmentSheet(
+        title: 'Biaya Layanan',
+        label: 'Persentase layanan',
+        initialValue: initial,
+        suffixText: '%',
+        maxValue: 100,
+        hasActiveValue: _serviceApplied,
+      ),
+    );
+    if (result == null || !mounted) return;
+    setState(() {
+      if (result <= 0) {
+        _serviceApplied = false;
+        _serviceFeePercentOverride = 0;
+      } else {
+        _serviceApplied = true;
+        _serviceFeePercentOverride = result.clamp(0, 100);
+      }
+      _syncPaidToTotalIfAuto(state);
+    });
+  }
+
+  Future<void> _editTax(EcoState state) async {
+    final initial = _taxApplied ? _taxPercentOverride : state.taxPercent;
+    final modeLabel = state.taxInclusive ? 'Inklusif' : 'Eksklusif';
+    final result = await showModalBottomSheet<int?>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _NumericAdjustmentSheet(
+        title: state.taxName,
+        label: 'Persentase ${state.taxName}',
+        helperText: 'Mode: $modeLabel (ubah di Pengaturan > Perhitungan Biaya)',
+        initialValue: initial,
+        suffixText: '%',
+        maxValue: 100,
+        hasActiveValue: _taxApplied,
+      ),
+    );
+    if (result == null || !mounted) return;
+    setState(() {
+      if (result <= 0) {
+        _taxApplied = false;
+        _taxPercentOverride = 0;
+      } else {
+        _taxApplied = true;
+        _taxPercentOverride = result.clamp(0, 100);
+      }
+      _syncPaidToTotalIfAuto(state);
+    });
+  }
+
+  Future<void> _pickDiscount(EcoState state) async {
+    final result = await showModalBottomSheet<_DiscountSelection>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _DiscountPickerSheet(
+        discounts: state.discounts,
+        selected: _selectedDiscount,
+      ),
+    );
+    if (result == null || !mounted) return;
+    setState(() {
+      _selectedDiscount = result.discount;
+      _syncPaidToTotalIfAuto(state);
     });
   }
 
@@ -141,10 +282,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     );
   }
 
-  void _notYet(String feature) {
-    showEcoSnack(context, 'Fitur $feature belum tersedia pada demo UI ini');
-  }
-
   void _saveDraft() {
     final state = EcoScope.read(context);
     if (!state.hasCartItems) {
@@ -167,7 +304,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       showEcoSnack(context, 'Keranjang masih kosong');
       return;
     }
-    final total = state.cartTotal;
+    final pricing = _computePricing(state);
+    final total = pricing.grandTotal;
     if (_paid < total) {
       setState(() => _tab = 2);
       showEcoSnack(
@@ -184,6 +322,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       printNote: _printNote,
       customer: _customer,
       manualInvoice: _manualInvoice ? _invoiceController.text : null,
+      pricing: pricing,
     );
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute<void>(builder: (_) => SuccessScreen(transaction: trx)),
@@ -194,7 +333,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   @override
   Widget build(BuildContext context) {
     final state = EcoScope.of(context);
-    final total = state.cartTotal;
+    final pricing = _computePricing(state);
+    final total = pricing.grandTotal;
 
     return EcoScaffold(
       header: ColoredBox(
@@ -258,7 +398,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           : IndexedStack(
               index: _tab,
               children: [
-                _buildProdukTab(state.cart),
+                _buildProdukTab(state, pricing),
                 _buildRincianTab(state),
                 _buildPembayaranTab(total),
               ],
@@ -269,7 +409,16 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   // ---------------------------------------------------------------------------
   // Tab 1: Produk
   // ---------------------------------------------------------------------------
-  Widget _buildProdukTab(List<CartItem> items) {
+  Widget _buildProdukTab(EcoState state, PricingBreakdown pricing) {
+    final items = state.cart;
+    final discountActive = pricing.discountAmount > 0;
+    final shippingActive = pricing.shippingFee > 0;
+    final serviceActive = pricing.serviceFee > 0;
+    final taxActive = pricing.taxAmount > 0;
+    final taxLabel = pricing.taxInclusive
+        ? '${state.taxName} (${pricing.taxPercent}%, Inklusif)'
+        : '${state.taxName} (${pricing.taxPercent}%)';
+
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(14, 11, 14, 28),
       child: Column(
@@ -294,20 +443,62 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 const SizedBox(height: 12),
                 _TotalRow(
                   label: 'Subtotal',
-                  value: formatRupiah(
-                    items.fold<int>(0, (sum, item) => sum + item.subtotal),
-                  ),
+                  value: formatRupiah(pricing.subtotal),
                   labelSize: 15.5,
                   valueSize: 15.5,
                   labelWeight: FontWeight.w400,
                   valueWeight: FontWeight.w700,
                 ),
+                if (discountActive) ...[
+                  const SizedBox(height: 8),
+                  _TotalRow(
+                    label: _selectedDiscount?.name.isNotEmpty == true
+                        ? 'Diskon (${_selectedDiscount!.name})'
+                        : 'Diskon',
+                    value: '-${formatRupiah(pricing.discountAmount)}',
+                    labelSize: 14,
+                    valueSize: 14,
+                    labelWeight: FontWeight.w400,
+                    valueWeight: FontWeight.w700,
+                  ),
+                ],
+                if (shippingActive) ...[
+                  const SizedBox(height: 8),
+                  _TotalRow(
+                    label: 'Pengiriman',
+                    value: formatRupiah(pricing.shippingFee),
+                    labelSize: 14,
+                    valueSize: 14,
+                    labelWeight: FontWeight.w400,
+                    valueWeight: FontWeight.w700,
+                  ),
+                ],
+                if (serviceActive) ...[
+                  const SizedBox(height: 8),
+                  _TotalRow(
+                    label: 'Layanan (${pricing.serviceFeePercent}%)',
+                    value: formatRupiah(pricing.serviceFee),
+                    labelSize: 14,
+                    valueSize: 14,
+                    labelWeight: FontWeight.w400,
+                    valueWeight: FontWeight.w700,
+                  ),
+                ],
+                if (taxActive) ...[
+                  const SizedBox(height: 8),
+                  _TotalRow(
+                    label: taxLabel,
+                    value: formatRupiah(pricing.taxAmount),
+                    labelSize: 14,
+                    valueSize: 14,
+                    labelWeight: FontWeight.w400,
+                    valueWeight: FontWeight.w700,
+                  ),
+                ],
                 const SizedBox(height: 12),
                 _TotalRow(
                   label: 'Total Akhir',
-                  value: formatRupiah(
-                    items.fold<int>(0, (sum, item) => sum + item.subtotal),
-                  ),
+                  value: formatRupiah(pricing.grandTotal),
                   labelSize: 18.5,
                   valueSize: 20,
                   labelWeight: FontWeight.w400,
@@ -323,25 +514,47 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 icon: Icons.local_shipping_rounded,
                 label: 'Pengiriman',
                 labelSize: 14.5,
-                onTap: () => _notYet('Pengiriman'),
+                iconColor: shippingActive
+                    ? EcoColors.greenDeep
+                    : const Color(0xFF757575),
+                labelColor: shippingActive
+                    ? EcoColors.greenDeep
+                    : const Color(0xFF757575),
+                onTap: () => _editShipping(state),
               ),
               EcoActionTile(
                 icon: Icons.local_offer_rounded,
                 label: 'Diskon',
                 labelSize: 14.5,
-                onTap: () => _notYet('Diskon'),
+                iconColor: discountActive
+                    ? EcoColors.greenDeep
+                    : const Color(0xFF757575),
+                labelColor: discountActive
+                    ? EcoColors.greenDeep
+                    : const Color(0xFF757575),
+                onTap: () => _pickDiscount(state),
               ),
               EcoActionTile(
                 icon: Icons.volunteer_activism_rounded,
                 label: 'Layanan',
                 labelSize: 14.5,
-                onTap: () => _notYet('Layanan'),
+                iconColor: serviceActive
+                    ? EcoColors.greenDeep
+                    : const Color(0xFF757575),
+                labelColor: serviceActive
+                    ? EcoColors.greenDeep
+                    : const Color(0xFF757575),
+                onTap: () => _editService(state),
               ),
               EcoActionTile(
                 icon: Icons.account_balance_rounded,
                 label: 'Pajak',
                 labelSize: 14.5,
-                onTap: () => _notYet('Pajak'),
+                iconColor:
+                    taxActive ? EcoColors.greenDeep : const Color(0xFF757575),
+                labelColor:
+                    taxActive ? EcoColors.greenDeep : const Color(0xFF757575),
+                onTap: () => _editTax(state),
               ),
             ],
           ),
@@ -633,7 +846,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       LengthLimitingTextInputFormatter(13),
                     ],
                     onChanged: (value) {
-                      setState(() => _paid = parseFormattedInt(value));
+                      setState(() {
+                        _paidManuallyEdited = true;
+                        _paid = parseFormattedInt(value);
+                      });
                     },
                     style: ecoText(size: 16, color: EcoColors.text),
                     cursorColor: EcoColors.greenDeep,
@@ -659,7 +875,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       final value = percent == 100
                           ? total
                           : (total * percent / 100).round();
-                      _setPaid(value);
+                      _setPaid(value, manual: percent != 100);
                     },
                   ),
                 ),
@@ -913,6 +1129,408 @@ class _PercentButton extends StatelessWidget {
               weight: FontWeight.w700,
               color: const Color(0xFF285623),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NumericAdjustmentSheet extends StatefulWidget {
+  const _NumericAdjustmentSheet({
+    required this.title,
+    required this.label,
+    required this.initialValue,
+    this.helperText,
+    this.prefixText,
+    this.suffixText,
+    this.maxValue,
+    this.hasActiveValue = false,
+  });
+
+  final String title;
+  final String label;
+  final String? helperText;
+  final int initialValue;
+  final String? prefixText;
+  final String? suffixText;
+  final int? maxValue;
+  final bool hasActiveValue;
+
+  @override
+  State<_NumericAdjustmentSheet> createState() =>
+      _NumericAdjustmentSheetState();
+}
+
+class _NumericAdjustmentSheetState extends State<_NumericAdjustmentSheet> {
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(
+      text: widget.initialValue > 0 ? widget.initialValue.toString() : '',
+    );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _apply() {
+    var value = parseFormattedInt(_controller.text);
+    final max = widget.maxValue;
+    if (max != null && value > max) value = max;
+    Navigator.of(context).pop(value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: EcoSheetShell(
+        padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                widget.title,
+                style: ecoText(
+                  size: 17.5,
+                  weight: FontWeight.w700,
+                  color: const Color(0xFF4D4D4D),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                widget.label,
+                style: ecoText(
+                  size: 13.5,
+                  weight: FontWeight.w700,
+                  color: const Color(0xFF666666),
+                ),
+              ),
+              const SizedBox(height: 8),
+              _OutlinedField(
+                child: Row(
+                  children: [
+                    if (widget.prefixText != null) ...[
+                      Text(
+                        widget.prefixText!,
+                        style: ecoText(
+                          size: 15,
+                          weight: FontWeight.w700,
+                          color: EcoColors.text,
+                        ),
+                      ),
+                    ],
+                    Expanded(
+                      child: TextField(
+                        controller: _controller,
+                        autofocus: true,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        style: ecoText(size: 15.5, color: EcoColors.textDark),
+                        cursorColor: EcoColors.greenDeep,
+                        decoration: const InputDecoration(
+                          isCollapsed: true,
+                          border: InputBorder.none,
+                          hintText: '0',
+                        ),
+                      ),
+                    ),
+                    if (widget.suffixText != null)
+                      Text(
+                        widget.suffixText!,
+                        style: ecoText(
+                          size: 15,
+                          weight: FontWeight.w700,
+                          color: EcoColors.text,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (widget.helperText != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  widget.helperText!,
+                  style: ecoText(size: 12, color: EcoColors.textSoft),
+                ),
+              ],
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  if (widget.hasActiveValue) ...[
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.of(context).pop(-1),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFFB33F3F),
+                          side: const BorderSide(color: Color(0xFFE0B4B4)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(24),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                        child: Text(
+                          'HAPUS',
+                          style: ecoText(
+                            size: 13.5,
+                            weight: FontWeight.w700,
+                            color: const Color(0xFFB33F3F),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  Expanded(
+                    child: EcoPillButton(
+                      label: 'TERAPKAN',
+                      height: 44,
+                      onTap: _apply,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DiscountSelection {
+  const _DiscountSelection(this.discount);
+
+  final DiscountItem? discount;
+}
+
+class _DiscountPickerSheet extends StatefulWidget {
+  const _DiscountPickerSheet({
+    required this.discounts,
+    required this.selected,
+  });
+
+  final List<DiscountItem> discounts;
+  final DiscountItem? selected;
+
+  @override
+  State<_DiscountPickerSheet> createState() => _DiscountPickerSheetState();
+}
+
+class _DiscountPickerSheetState extends State<_DiscountPickerSheet> {
+  late final TextEditingController _manualController;
+  bool _manualIsPercent = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final sel = widget.selected;
+    final isManual = sel != null && sel.id == 'manual-checkout-discount';
+    _manualIsPercent = isManual ? sel.isPercent : false;
+    _manualController = TextEditingController(
+      text: isManual ? sel.value.toString() : '',
+    );
+  }
+
+  @override
+  void dispose() {
+    _manualController.dispose();
+    super.dispose();
+  }
+
+  void _applyManual() {
+    var value = parseFormattedInt(_manualController.text);
+    if (_manualIsPercent && value > 100) value = 100;
+    if (value <= 0) {
+      Navigator.of(context).pop(const _DiscountSelection(null));
+      return;
+    }
+    Navigator.of(context).pop(
+      _DiscountSelection(
+        DiscountItem(
+          id: 'manual-checkout-discount',
+          name: _manualIsPercent ? '$value%' : formatRupiah(value),
+          isPercent: _manualIsPercent,
+          value: value,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: EcoSheetShell(
+        padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Diskon',
+                style: ecoText(
+                  size: 17.5,
+                  weight: FontWeight.w700,
+                  color: const Color(0xFF4D4D4D),
+                ),
+              ),
+              if (widget.discounts.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                for (final disc in widget.discounts) ...[
+                  Material(
+                    color: widget.selected?.id == disc.id
+                        ? EcoColors.greenPale
+                        : const Color(0xFFF7F7F7),
+                    borderRadius: BorderRadius.circular(10),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () =>
+                          Navigator.of(context).pop(_DiscountSelection(disc)),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    disc.name,
+                                    style: ecoText(
+                                      size: 14,
+                                      weight: FontWeight.w700,
+                                      color: EcoColors.textDark,
+                                    ),
+                                  ),
+                                  if (disc.restrictToProducts)
+                                    Text(
+                                      'Khusus ${disc.productIds.length} produk terpilih',
+                                      style: ecoText(
+                                        size: 11.5,
+                                        color: EcoColors.textSoft,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            Text(
+                              disc.isPercent
+                                  ? '${disc.value}%'
+                                  : formatRupiah(disc.value),
+                              style: ecoText(
+                                size: 13.5,
+                                weight: FontWeight.w700,
+                                color: EcoColors.greenDeep,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                ],
+                const Divider(height: 18),
+              ] else
+                const SizedBox(height: 10),
+              Text(
+                'Diskon Manual',
+                style: ecoText(
+                  size: 13.5,
+                  weight: FontWeight.w700,
+                  color: const Color(0xFF666666),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: _OutlinedField(
+                      child: TextField(
+                        controller: _manualController,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        style: ecoText(size: 15, color: EcoColors.textDark),
+                        cursorColor: EcoColors.greenDeep,
+                        decoration: InputDecoration(
+                          isCollapsed: true,
+                          border: InputBorder.none,
+                          hintText: _manualIsPercent ? '0 - 100' : '0',
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ChoiceChip(
+                    label: const Text('Rp'),
+                    selected: !_manualIsPercent,
+                    onSelected: (_) => setState(() => _manualIsPercent = false),
+                  ),
+                  const SizedBox(width: 6),
+                  ChoiceChip(
+                    label: const Text('%'),
+                    selected: _manualIsPercent,
+                    onSelected: (_) => setState(() => _manualIsPercent = true),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  if (widget.selected != null) ...[
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.of(context)
+                            .pop(const _DiscountSelection(null)),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFFB33F3F),
+                          side: const BorderSide(color: Color(0xFFE0B4B4)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(24),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                        child: Text(
+                          'HAPUS DISKON',
+                          style: ecoText(
+                            size: 13,
+                            weight: FontWeight.w700,
+                            color: const Color(0xFFB33F3F),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  Expanded(
+                    child: EcoPillButton(
+                      label: 'TERAPKAN',
+                      height: 44,
+                      onTap: _applyManual,
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
       ),

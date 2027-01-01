@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'data/local/database_seeder.dart';
 import 'data/repositories/repositories.dart';
+import 'domain/pricing_calculator.dart';
 import 'models.dart';
 import 'theme.dart';
 import 'utils/format.dart';
@@ -74,10 +75,12 @@ class EcoState extends ChangeNotifier {
     );
     final loadedCustomers = await repos.customers.getAll();
     final loadedDiscounts = await repos.discounts.getAll();
+    final loadedSettings = await repos.settings.getAll();
+    _applySettings(loadedSettings);
     final loadedTransactions = await repos.transactions.getAll(
       includeCancelled: true,
+      countTaxAsIncome: countTaxAsIncome,
     );
-    final loadedSettings = await repos.settings.getAll();
     final loadedCurrentCart = await repos.carts.getCurrentCart();
     final loadedDrafts = await repos.carts.getAll(isDraft: true);
 
@@ -111,7 +114,6 @@ class EcoState extends ChangeNotifier {
       ..clear()
       ..addAll(loadedDrafts);
     _invoiceCounter = _transactions.length;
-    _applySettings(loadedSettings);
     notifyListeners();
   }
 
@@ -604,28 +606,55 @@ class EcoState extends ChangeNotifier {
     required String customer,
     String? manualInvoice,
     DateTime? createdAt,
+    PricingBreakdown? pricing,
   }) {
     final now = createdAt ?? DateTime.now();
+    final cartItems = _cart.map((item) => item.copy()).toList(growable: false);
+    final computedCost =
+        pricing?.totalCost ??
+        cartItems.fold<int>(
+          0,
+          (sum, item) => sum + (item.product.costPrice * item.qty),
+        );
     final record = TransactionRecord(
       id: newId(),
       invoice: _nextInvoice(now, manualInvoice),
-      items: _cart.map((item) => item.copy()).toList(growable: false),
+      items: cartItems,
       paid: paid,
       method: method,
       createdAt: now,
       note: note,
       customer: customer,
       printNote: printNote,
+      subtotalAmount: pricing?.subtotal,
+      discountAmount: pricing?.discountAmount ?? 0,
+      shippingFee: pricing?.shippingFee ?? 0,
+      serviceFee: pricing?.serviceFee ?? 0,
+      taxAmount: pricing?.taxAmount ?? 0,
+      taxInclusive: pricing?.taxInclusive ?? false,
+      countTaxAsIncome: pricing?.countTaxAsIncome ?? countTaxAsIncome,
+      totalCostAmount: computedCost,
+      totalAmount: pricing?.grandTotal,
     );
     _transactions.insert(0, record);
     _cart.clear();
     _cartNote = '';
     _cartCustomer = 'Tidak ada';
     notifyListeners();
+    final itemDiscounts = pricing?.itemDiscounts;
     _enqueueWrite(
       (repos) => repos.transactions.create(
         record,
         type: record.type,
+        subtotal: pricing?.subtotal,
+        discountAmount: pricing?.discountAmount,
+        shippingFee: pricing?.shippingFee,
+        serviceFee: pricing?.serviceFee,
+        taxAmount: pricing?.taxAmount,
+        total: pricing?.grandTotal,
+        taxInclusive: pricing?.taxInclusive,
+        totalCost: computedCost,
+        itemDiscounts: itemDiscounts,
         adjustStock: false,
       ),
     );

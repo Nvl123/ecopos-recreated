@@ -11,8 +11,9 @@ class TransactionRepository {
 
   TransactionRecord _toDomain(
     TransactionRow row,
-    List<TransactionItemRow> itemRows,
-  ) {
+    List<TransactionItemRow> itemRows, {
+    bool countTaxAsIncome = false,
+  }) {
     final items = itemRows
         .map(
           (i) => CartItem(
@@ -30,6 +31,14 @@ class TransactionRepository {
         )
         .toList();
 
+    final taxAmt = row.taxAmount.round();
+    final expectedInclusive =
+        row.subtotal - row.discountAmount + row.shippingFee + row.serviceFee;
+    final expectedExclusive = expectedInclusive + row.taxAmount;
+    final inferredTaxInclusive = taxAmt > 0 &&
+        (row.total - expectedInclusive).abs() <
+            (row.total - expectedExclusive).abs();
+
     return TransactionRecord(
       id: row.id,
       invoice: row.invoice,
@@ -42,6 +51,14 @@ class TransactionRepository {
       printNote: row.printNote,
       status: row.status,
       type: row.type,
+      subtotalAmount: row.subtotal.round(),
+      discountAmount: row.discountAmount.round(),
+      shippingFee: row.shippingFee.round(),
+      serviceFee: row.serviceFee.round(),
+      taxAmount: taxAmt,
+      taxInclusive: inferredTaxInclusive,
+      countTaxAsIncome: countTaxAsIncome,
+      totalCostAmount: row.totalCost.round(),
       totalAmount: row.total.round(),
     );
   }
@@ -52,6 +69,7 @@ class TransactionRepository {
     String? query,
     bool includeCancelled = true,
     String? type,
+    bool countTaxAsIncome = false,
   }) async {
     final stmt = db.select(db.transactions)..where((t) => t.deletedAt.isNull());
 
@@ -96,7 +114,13 @@ class TransactionRepository {
     }
 
     var records = rows
-        .map((r) => _toDomain(r, itemsByTrx[r.id] ?? const []))
+        .map(
+          (r) => _toDomain(
+            r,
+            itemsByTrx[r.id] ?? const [],
+            countTaxAsIncome: countTaxAsIncome,
+          ),
+        )
         .toList();
 
     final q = query?.trim().toLowerCase() ?? '';
@@ -118,7 +142,10 @@ class TransactionRepository {
     return records;
   }
 
-  Future<TransactionRecord?> getById(String id) async {
+  Future<TransactionRecord?> getById(
+    String id, {
+    bool countTaxAsIncome = false,
+  }) async {
     final row = await (db.select(
       db.transactions,
     )..where((t) => t.id.equals(id) & t.deletedAt.isNull())).getSingleOrNull();
@@ -126,35 +153,46 @@ class TransactionRepository {
     final items = await (db.select(
       db.transactionItems,
     )..where((t) => t.transactionId.equals(id))).get();
-    return _toDomain(row, items);
+    return _toDomain(row, items, countTaxAsIncome: countTaxAsIncome);
   }
 
   Future<void> create(
     TransactionRecord record, {
     String? type,
     int? subtotal,
-    int discountAmount = 0,
-    int shippingFee = 0,
-    int serviceFee = 0,
-    int taxAmount = 0,
+    int? discountAmount,
+    int? shippingFee,
+    int? serviceFee,
+    int? taxAmount,
+    int? total,
+    bool? taxInclusive,
     int? totalCost,
     int? queueNumber,
     String? customerId,
+    Map<String, int>? itemDiscounts,
     bool adjustStock = false,
     bool recordOutbox = true,
   }) async {
     final createdMs = record.createdAt.millisecondsSinceEpoch;
     final ts = nowMs();
     final resolvedType = type ?? record.type;
-    final computedSubtotal = subtotal ?? record.total;
+    final resolvedSubtotal = subtotal ?? record.subtotal;
+    final resolvedDiscount = discountAmount ?? record.discountAmount;
+    final resolvedShipping = shippingFee ?? record.shippingFee;
+    final resolvedService = serviceFee ?? record.serviceFee;
+    final resolvedTax = taxAmount ?? record.taxAmount;
+    final resolvedTaxInclusive = taxInclusive ?? record.taxInclusive;
     final computedTotal =
-        computedSubtotal -
-        discountAmount +
-        shippingFee +
-        serviceFee +
-        taxAmount;
+        total ??
+        (record.items.isEmpty ? record.totalAmount : null) ??
+        (resolvedSubtotal -
+            resolvedDiscount +
+            resolvedShipping +
+            resolvedService +
+            (resolvedTaxInclusive ? 0 : resolvedTax));
     final computedCost =
         totalCost ??
+        record.totalCostAmount ??
         record.items.fold<int>(
           0,
           (sum, item) => sum + (item.product.costPrice * item.qty),
@@ -175,11 +213,11 @@ class TransactionRepository {
               invoice: record.invoice,
               type: Value(resolvedType),
               status: Value(resolvedStatus),
-              subtotal: Value(computedSubtotal.toDouble()),
-              discountAmount: Value(discountAmount.toDouble()),
-              shippingFee: Value(shippingFee.toDouble()),
-              serviceFee: Value(serviceFee.toDouble()),
-              taxAmount: Value(taxAmount.toDouble()),
+              subtotal: Value(resolvedSubtotal.toDouble()),
+              discountAmount: Value(resolvedDiscount.toDouble()),
+              shippingFee: Value(resolvedShipping.toDouble()),
+              serviceFee: Value(resolvedService.toDouble()),
+              taxAmount: Value(resolvedTax.toDouble()),
               total: Value(computedTotal.toDouble()),
               totalCost: Value(computedCost.toDouble()),
               paid: Value(record.paid.toDouble()),
@@ -195,11 +233,19 @@ class TransactionRepository {
             ),
           );
 
+      final remainingDiscounts = <String, int>{...?itemDiscounts};
       for (final item in record.items) {
         final itemId = newId();
         final prodRow = await (db.select(
           db.products,
         )..where((t) => t.id.equals(item.product.id))).getSingleOrNull();
+        final availableDiscount = remainingDiscounts[item.product.id] ?? 0;
+        final itemDiscount = availableDiscount.clamp(0, item.subtotal);
+        if (itemDiscount > 0) {
+          remainingDiscounts[item.product.id] =
+              availableDiscount - itemDiscount;
+        }
+        final netItemSubtotal = item.subtotal - itemDiscount;
 
         await db
             .into(db.transactionItems)
@@ -215,7 +261,8 @@ class TransactionRepository {
                 unitPrice: Value(item.product.price.toDouble()),
                 costPrice: Value(item.product.costPrice.toDouble()),
                 qty: Value(item.qty.toDouble()),
-                subtotal: Value(item.subtotal.toDouble()),
+                discountAmount: Value(itemDiscount.toDouble()),
+                subtotal: Value(netItemSubtotal.toDouble()),
               ),
             );
 

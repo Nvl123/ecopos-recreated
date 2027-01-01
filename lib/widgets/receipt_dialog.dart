@@ -104,6 +104,20 @@ class _ReceiptBody extends StatelessWidget {
         ],
         const DashedDivider(color: Color(0xFFCFCFCF)),
         const SizedBox(height: 10),
+        if (record.hasAdjustments) ...[
+          _kv('Subtotal', formatRupiah(record.subtotal)),
+          if (record.discountAmount > 0)
+            _kv('Diskon', '-${formatRupiah(record.discountAmount)}'),
+          if (record.shippingFee > 0)
+            _kv('Pengiriman', formatRupiah(record.shippingFee)),
+          if (record.serviceFee > 0)
+            _kv('Layanan', formatRupiah(record.serviceFee)),
+          if (record.taxAmount > 0)
+            _kv(
+              record.taxInclusive ? 'Pajak (Inklusif)' : 'Pajak',
+              formatRupiah(record.taxAmount),
+            ),
+        ],
         _kv('Total Akhir', formatRupiah(record.total), bold: true),
         _kv('Dibayar (${record.method})', formatRupiah(record.paid)),
         _kv('Kembali', formatRupiah(record.change)),
