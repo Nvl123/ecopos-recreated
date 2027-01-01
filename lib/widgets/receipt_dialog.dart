@@ -120,6 +120,7 @@ class _ReceiptBody extends StatelessWidget {
         ],
         _kv('Total Akhir', formatRupiah(record.total), bold: true),
         _kv('Dibayar (${record.method})', formatRupiah(record.paid)),
+        if (record.isUnpaid) _kv('Sisa Tagihan', formatRupiah(record.remaining)),
         _kv('Kembali', formatRupiah(record.change)),
         _kv('Status', record.status, bold: true),
         if (record.note.trim().isNotEmpty) ...[

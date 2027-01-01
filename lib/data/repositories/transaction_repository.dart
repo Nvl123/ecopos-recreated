@@ -527,4 +527,13 @@ class TransactionRepository {
           ..orderBy([(t) => OrderingTerm.asc(t.paidAt)]))
         .get();
   }
+
+  Future<List<TransactionPaymentRow>> getAllPayments() {
+    return (db.select(db.transactionPayments)
+          ..orderBy([
+            (t) => OrderingTerm.asc(t.paidAt),
+            (t) => OrderingTerm.asc(t.id),
+          ]))
+        .get();
+  }
 }

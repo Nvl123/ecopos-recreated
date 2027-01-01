@@ -81,6 +81,7 @@ class EcoState extends ChangeNotifier {
       includeCancelled: true,
       countTaxAsIncome: countTaxAsIncome,
     );
+    final loadedPayments = await repos.transactions.getAllPayments();
     final loadedCurrentCart = await repos.carts.getCurrentCart();
     final loadedDrafts = await repos.carts.getAll(isDraft: true);
 
@@ -105,6 +106,36 @@ class EcoState extends ChangeNotifier {
     _transactions
       ..clear()
       ..addAll(loadedTransactions);
+    _paymentsByTransaction.clear();
+    for (final row in loadedPayments) {
+      _paymentsByTransaction.putIfAbsent(row.transactionId, () => []).add(
+        TransactionPayment(
+          id: row.id,
+          transactionId: row.transactionId,
+          amount: row.amount.round(),
+          method: row.method,
+          note: row.note,
+          paidAt: DateTime.fromMillisecondsSinceEpoch(row.paidAt),
+        ),
+      );
+    }
+    // Kompatibilitas data lama: transaksi dengan paid > 0 tetapi belum punya
+    // baris pembayaran tetap ditampilkan sebagai pembayaran awal.
+    for (final trx in _transactions) {
+      final existing = _paymentsByTransaction[trx.id];
+      if ((existing == null || existing.isEmpty) && trx.paid > 0) {
+        _paymentsByTransaction[trx.id] = [
+          TransactionPayment(
+            id: 'legacy-${trx.id}',
+            transactionId: trx.id,
+            amount: trx.paid,
+            method: trx.method,
+            note: 'Pembayaran awal',
+            paidAt: trx.createdAt,
+          ),
+        ];
+      }
+    }
     _cart
       ..clear()
       ..addAll(loadedCurrentCart?.items ?? const []);
@@ -570,6 +601,7 @@ class EcoState extends ChangeNotifier {
   // Transactions
   // ---------------------------------------------------------------------------
   final List<TransactionRecord> _transactions = [];
+  final Map<String, List<TransactionPayment>> _paymentsByTransaction = {};
   int _invoiceCounter = 0;
 
   UnmodifiableListView<TransactionRecord> get transactions =>
@@ -580,6 +612,13 @@ class EcoState extends ChangeNotifier {
       if (trx.id == id) return trx;
     }
     return null;
+  }
+
+  /// Riwayat pembayaran (DP, cicilan, pelunasan) untuk transaksi [id].
+  List<TransactionPayment> paymentsFor(String id) {
+    return List<TransactionPayment>.unmodifiable(
+      _paymentsByTransaction[id] ?? const [],
+    );
   }
 
   static const List<String> _invoiceSuffixes = [
@@ -616,6 +655,9 @@ class EcoState extends ChangeNotifier {
           0,
           (sum, item) => sum + (item.product.costPrice * item.qty),
         );
+    final computedTotal =
+        pricing?.grandTotal ??
+        cartItems.fold<int>(0, (sum, item) => sum + item.subtotal);
     final record = TransactionRecord(
       id: newId(),
       invoice: _nextInvoice(now, manualInvoice),
@@ -626,6 +668,7 @@ class EcoState extends ChangeNotifier {
       note: note,
       customer: customer,
       printNote: printNote,
+      status: paid >= computedTotal ? 'LUNAS' : 'BELUM LUNAS',
       subtotalAmount: pricing?.subtotal,
       discountAmount: pricing?.discountAmount ?? 0,
       shippingFee: pricing?.shippingFee ?? 0,
@@ -637,6 +680,18 @@ class EcoState extends ChangeNotifier {
       totalAmount: pricing?.grandTotal,
     );
     _transactions.insert(0, record);
+    if (paid > 0) {
+      _paymentsByTransaction[record.id] = [
+        TransactionPayment(
+          id: newId(),
+          transactionId: record.id,
+          amount: paid,
+          method: record.method,
+          note: 'Pembayaran awal',
+          paidAt: now,
+        ),
+      ];
+    }
     _cart.clear();
     _cartNote = '';
     _cartCustomer = 'Tidak ada';
@@ -694,6 +749,16 @@ class EcoState extends ChangeNotifier {
       totalAmount: amount,
     );
     _transactions.insert(0, record);
+    _paymentsByTransaction[record.id] = [
+      TransactionPayment(
+        id: newId(),
+        transactionId: record.id,
+        amount: amount,
+        method: record.method,
+        note: 'Pembayaran awal',
+        paidAt: now,
+      ),
+    ];
     notifyListeners();
     _enqueueWrite(
       (repos) => repos.transactions.create(record, adjustStock: false),
@@ -715,6 +780,43 @@ class EcoState extends ChangeNotifier {
     trx.note = note;
     notifyListeners();
     _enqueueWrite((repos) => repos.transactions.updateNote(id, note));
+  }
+
+  /// Mencatat pelunasan/cicilan transaksi [transactionId] dan menyimpannya
+  /// sebagai baris baru di tabel `transaction_payments`.
+  TransactionPayment? addTransactionPayment(
+    String transactionId, {
+    required int amount,
+    required String method,
+    String note = '',
+  }) {
+    final trx = transactionById(transactionId);
+    if (trx == null || trx.isCancelled || trx.isPaidOff || amount <= 0) {
+      return null;
+    }
+    final trimmedMethod = method.trim().isEmpty ? trx.method : method.trim();
+    final now = DateTime.now();
+    final payment = TransactionPayment(
+      id: newId(),
+      transactionId: transactionId,
+      amount: amount,
+      method: trimmedMethod,
+      note: note.trim(),
+      paidAt: now,
+    );
+    _paymentsByTransaction.putIfAbsent(transactionId, () => []).add(payment);
+    trx.paid += amount;
+    trx.status = trx.isPaidOff ? 'LUNAS' : 'BELUM LUNAS';
+    notifyListeners();
+    _enqueueWrite(
+      (repos) => repos.transactions.addPayment(
+        transactionId: transactionId,
+        amount: amount,
+        method: trimmedMethod,
+        note: payment.note,
+      ),
+    );
+    return payment;
   }
 
   // ---------------------------------------------------------------------------

@@ -200,7 +200,7 @@ class TransactionRecord {
   final String id;
   final String invoice;
   final List<CartItem> items;
-  final int paid;
+  int paid;
   final String method;
   final DateTime createdAt;
   String note;
@@ -260,12 +260,33 @@ class TransactionRecord {
   int get totalQty => items.fold<int>(0, (sum, item) => sum + item.qty);
   bool get isCancelled => status == 'DIBATALKAN';
   bool get isPaidOff => paid >= total;
+  bool get isUnpaid => !isCancelled && !isPaidOff;
+  int get remaining => total > paid ? total - paid : 0;
 
   String get timeLabel {
     final h = createdAt.hour.toString().padLeft(2, '0');
     final m = createdAt.minute.toString().padLeft(2, '0');
     return '$h.$m';
   }
+}
+
+/// Riwayat pembayaran (DP, cicilan, pelunasan) untuk sebuah transaksi.
+class TransactionPayment {
+  const TransactionPayment({
+    required this.id,
+    required this.transactionId,
+    required this.amount,
+    required this.method,
+    this.note = '',
+    required this.paidAt,
+  });
+
+  final String id;
+  final String transactionId;
+  final int amount;
+  final String method;
+  final String note;
+  final DateTime paidAt;
 }
 
 class Customer {

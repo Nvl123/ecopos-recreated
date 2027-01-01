@@ -305,15 +305,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       return;
     }
     final pricing = _computePricing(state);
-    final total = pricing.grandTotal;
-    if (_paid < total) {
-      setState(() => _tab = 2);
-      showEcoSnack(
-        context,
-        'Total dibayar kurang dari ${formatRupiah(total)}',
-      );
-      return;
-    }
     setState(() => _submitting = true);
     final trx = state.addTransaction(
       paid: _paid,
@@ -374,7 +365,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       bottom: Padding(
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
         child: EcoPillButton(
-          label: 'BAYAR LUNAS',
+          label: _paid >= total ? 'BAYAR LUNAS' : 'BAYAR SEBAGIAN',
           onTap: state.hasCartItems ? _pay : null,
         ),
       ),
@@ -743,6 +734,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   // ---------------------------------------------------------------------------
   Widget _buildPembayaranTab(int total) {
     final change = _paid > total ? _paid - total : 0;
+    final isUnpaid = _paid < total;
+    final remaining = isUnpaid ? total - _paid : 0;
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(14, 17, 14, 28),
       child: Column(
@@ -774,10 +767,30 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                   labelWeight: FontWeight.w400,
                   valueWeight: FontWeight.w700,
                 ),
+                if (isUnpaid) ...[
+                  const SizedBox(height: 14),
+                  _TotalRow(
+                    label: 'Sisa Tagihan',
+                    value: formatRupiah(remaining),
+                    labelSize: 14.5,
+                    valueSize: 14.5,
+                    labelWeight: FontWeight.w400,
+                    valueWeight: FontWeight.w700,
+                  ),
+                ],
                 const SizedBox(height: 14),
                 _TotalRow(
                   label: 'Kembali',
                   value: formatRupiah(change),
+                  labelSize: 14.5,
+                  valueSize: 14.5,
+                  labelWeight: FontWeight.w400,
+                  valueWeight: FontWeight.w700,
+                ),
+                const SizedBox(height: 14),
+                _TotalRow(
+                  label: 'Status',
+                  value: isUnpaid ? 'BELUM LUNAS' : 'LUNAS',
                   labelSize: 14.5,
                   valueSize: 14.5,
                   labelWeight: FontWeight.w400,
@@ -882,6 +895,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               ],
             ],
           ),
+          if (isUnpaid) ...[
+            const SizedBox(height: 12),
+            Text(
+              'Pembayaran kurang dari Total Akhir akan disimpan sebagai transaksi Belum Lunas (kasbon/DP).',
+              style: ecoText(size: 12, color: EcoColors.textSoft, height: 1.3),
+            ),
+          ],
         ],
       ),
     );

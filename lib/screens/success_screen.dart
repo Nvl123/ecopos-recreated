@@ -88,13 +88,17 @@ class SuccessScreen extends StatelessWidget {
             child: Container(
               width: 74,
               height: 74,
-              decoration: const BoxDecoration(
-                color: EcoColors.successCircle,
+              decoration: BoxDecoration(
+                color: transaction.isUnpaid
+                    ? const Color(0xFFE28B3C)
+                    : EcoColors.successCircle,
                 shape: BoxShape.circle,
               ),
               alignment: Alignment.center,
-              child: const Icon(
-                Icons.check_rounded,
+              child: Icon(
+                transaction.isUnpaid
+                    ? Icons.schedule_rounded
+                    : Icons.check_rounded,
                 size: 52,
                 color: Colors.white,
               ),
@@ -126,6 +130,13 @@ class SuccessScreen extends StatelessWidget {
                   label: 'Pembayaran',
                   value: formatRupiah(transaction.paid),
                 ),
+                if (transaction.isUnpaid) ...[
+                  const SizedBox(height: 7),
+                  _SuccessRow(
+                    label: 'Sisa',
+                    value: formatRupiah(transaction.remaining),
+                  ),
+                ],
                 const SizedBox(height: 8),
                 _SuccessRow(
                   label: 'Kembali',

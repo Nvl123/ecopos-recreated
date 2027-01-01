@@ -107,15 +107,12 @@ void main() {
     expect(find.text('Jenis Pembayaran'), findsOneWidget);
     expect(find.text('Total Dibayar'), findsOneWidget);
 
-    // 50% is not enough -> stays on checkout.
+    // 50% menjadi pratinjau kasbon (Belum Lunas), lalu ganti ke 100% untuk lunas.
     await tester.tap(find.text('50%'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('BAYAR LUNAS'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 350));
-    expect(find.text('Rincian'), findsOneWidget);
-    expect(find.textContaining('kurang dari'), findsOneWidget);
-    await _dismissSnack(tester);
+    expect(find.text('BAYAR SEBAGIAN'), findsOneWidget);
+    expect(find.text('BELUM LUNAS'), findsOneWidget);
+    expect(find.text('Sisa Tagihan'), findsOneWidget);
 
     // 100% then pay.
     await tester.tap(find.text('100%'));
