@@ -616,6 +616,7 @@ class EcoState extends ChangeNotifier {
   final List<TransactionRecord> _transactions = [];
   final Map<String, List<TransactionPayment>> _paymentsByTransaction = {};
   int _invoiceCounter = 0;
+  int _lastQueueReset = DateTime.now().millisecondsSinceEpoch;
 
   UnmodifiableListView<TransactionRecord> get transactions =>
       UnmodifiableListView(_transactions);
@@ -642,12 +643,138 @@ class EcoState extends ChangeNotifier {
     'RTA',
   ];
 
-  String _nextInvoice(DateTime date, String? manual, {String prefix = 'IN'}) {
+  /// Generate next invoice number based on current invoiceType setting.
+  String generateInvoiceNumber({
+    DateTime? date,
+    String? manual,
+    String prefix = 'IN',
+  }) {
+    final dateToUse = date ?? DateTime.now();
     final trimmed = manual?.trim() ?? '';
     if (trimmed.isNotEmpty) return trimmed;
-    final suffix = _invoiceSuffixes[_invoiceCounter % _invoiceSuffixes.length];
-    _invoiceCounter++;
-    return '$prefix/${compactDate(date)}/TXK-$suffix';
+
+    // When queue is enabled, invoice number is just the queue number
+    // When queue is disabled, use the configured invoice format
+    if (queueEnabled) {
+      resetQueueIfNeeded(dateToUse);
+      return '$prefix-${twoDigits(nextQueueNumber).padLeft(6, '0')}';
+    }
+
+    switch (invoiceType) {
+      case 'Bawaan':
+        // IN/YYYYMMDD/counter-suffix (keep original suffix pattern)
+        final suffix = _invoiceSuffixes[_invoiceCounter % _invoiceSuffixes.length];
+        _invoiceCounter++;
+        final numericSuffix = twoDigits(suffix.length).padLeft(3, '0');
+        return '$prefix${compactDate(dateToUse)}/$numericSuffix-$suffix';
+
+      case 'Tanggal + Urutan':
+        // IN/YYYYMMDD/N (sequential within day)
+        final counter = _getDailyInvoiceCounter(dateToUse);
+        final next = counter + 1;
+        _setDailyInvoiceCounter(dateToUse, next);
+        return '$prefix${compactDate(dateToUse)}/$next';
+
+      case 'Angka Urut':
+        // IN-000001 (global sequential)
+        final next = _invoiceCounter + 1;
+        _invoiceCounter++;
+        return '$prefix${twoDigits(next).padLeft(6, '0')}';
+
+      default:
+        return '$prefix${compactDate(dateToUse)}/TXK-001';
+    }
+  }
+
+  /// Get sequential invoice counter for the given date (daily mode).
+  int _getDailyInvoiceCounter(DateTime date) {
+    resetQueueIfNeeded(date);
+    // Find the most recent invoice for this date
+    var highest = 1;
+    for (var i = 0; i < _transactions.length; i++) {
+      final trx = _transactions[i];
+      if (trx.createdAt.year == date.year &&
+          trx.createdAt.month == date.month &&
+          trx.createdAt.day == date.day &&
+          !trx.isCancelled) {
+        // Extract number from 'IN/YYYYMMDD/N' format
+        final parts = trx.invoice.split('/');
+        int num = 1;
+        if (parts.length >= 3) {
+          num = int.tryParse(parts[2]) ?? 1;
+        }
+        if (num > highest) highest = num;
+      }
+    }
+    return highest;
+  }
+
+  /// Set the daily invoice counter for the given date.
+  void _setDailyInvoiceCounter(DateTime date, int value) {
+    // This is a simple counter stored in memory; for persistent daily count,
+    // we would need to track it historically. For now, we use the simple approach.
+  }
+
+  /// Automatically reset queue number if needed.
+  void resetQueueIfNeeded(DateTime? dateToUse) {
+    final date = dateToUse ?? DateTime.now();
+    final schedule = queueResetSchedule;
+    final rtc = queueResetTime;
+
+    // Parse reset time (HH.MM)
+    final parts = rtc.split('.');
+    if (parts.length != 2) return;
+    final hour = int.tryParse(parts[0]);
+    final minute = int.tryParse(parts[1]);
+    if (hour == null || minute == null) return;
+
+    final resetTime = DateTime(date.year, date.month, date.day, hour, minute);
+
+    // Check if we need to reset based on schedule
+    final now = date;
+    var shouldReset = false;
+
+    if (schedule == 'Harian') {
+      // Reset if today is a new day after reset time
+      shouldReset = now.millisecondsSinceEpoch >= resetTime.millisecondsSinceEpoch && dateToUse == null;
+    } else if (schedule == 'Mingguan') {
+      // Reset if it's Monday and time is after reset time
+      final dayOfWeek = now.weekday;
+      if (dayOfWeek == DateTime.monday) {
+        // Check if last reset was this week
+        final lastResetTime = DateTime.fromMillisecondsSinceEpoch(_lastQueueReset);
+        final lastDate = DateTime(lastResetTime.year, lastResetTime.month, lastResetTime.day);
+        final currentDate = DateTime(now.year, now.month, now.day);
+        shouldReset = lastDate.difference(currentDate).inDays > 0 && now.isAfter(resetTime);
+      }
+    } else if (schedule == 'Bulanan') {
+      // Reset on the 1st of month after reset time
+      if (now.day == 1) {
+        // Check if last reset was this month
+        final lastResetTime = DateTime.fromMillisecondsSinceEpoch(_lastQueueReset);
+        if (lastResetTime.year != now.year || lastResetTime.month != now.month) {
+          shouldReset = now.isAfter(resetTime);
+        }
+      }
+    } else if (schedule == 'Tahunan') {
+      // Reset on January 1st after reset time
+      // Calculate day of year manually
+      final startDate = DateTime(now.year, 1, 1);
+      final dayOfYear = now.difference(startDate).inDays + 1;
+      if (dayOfYear == 1) {
+        // Check if last reset was this year
+        final lastResetTime = DateTime.fromMillisecondsSinceEpoch(_lastQueueReset);
+        if (lastResetTime.year != now.year) {
+          shouldReset = now.isAfter(resetTime);
+        }
+      }
+    }
+
+    if (shouldReset) {
+      nextQueueNumber = queueStartNumber;
+      _lastQueueReset = now.millisecondsSinceEpoch;
+      notifyListeners();
+    }
   }
 
   TransactionRecord addTransaction({
@@ -673,7 +800,11 @@ class EcoState extends ChangeNotifier {
         cartItems.fold<int>(0, (sum, item) => sum + item.subtotal);
     final record = TransactionRecord(
       id: newId(),
-      invoice: _nextInvoice(now, manualInvoice),
+      invoice: generateInvoiceNumber(
+        date: now,
+        manual: manualInvoice,
+        prefix: 'IN',
+      ),
       items: cartItems,
       paid: paid,
       method: method,
@@ -751,9 +882,9 @@ class EcoState extends ChangeNotifier {
     final now = createdAt ?? DateTime.now();
     final record = TransactionRecord(
       id: newId(),
-      invoice: _nextInvoice(
-        now,
-        null,
+      invoice: generateInvoiceNumber(
+        date: now,
+        manual: null,
         prefix: normalizedType == 'EXPENSE' ? 'EX' : 'IN',
       ),
       items: const [],
