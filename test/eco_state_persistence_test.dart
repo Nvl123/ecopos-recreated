@@ -321,11 +321,11 @@ void main() {
     // Buka Pesanan Baru -> tambah 2x produk -> simpan draft.
     await tester.tap(find.text('Pesanan Baru'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('1 Ds ABC Botol 200'));
-    await tester.pump();
-    await tester.tap(find.text('1 Ds ABC Botol 200'));
+    await tester.tap(find.text('1 Ds ABC Botol 200').first);
     await tester.pumpAndSettle();
-    expect(find.text('Rp146.000'), findsOneWidget);
+    await tester.tap(find.text('1 Ds ABC Botol 200').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Rp146.000'), findsWidgets);
 
     await tester.tap(find.byIcon(Icons.save_rounded));
     await tester.pumpAndSettle();
@@ -340,10 +340,10 @@ void main() {
     await tester.tap(find.text('Draft #1'));
     await tester.pumpAndSettle();
     expect(find.text('Tambah Transaksi'), findsOneWidget);
-    expect(find.text('Rp146.000'), findsOneWidget);
+    expect(find.text('Rp146.000'), findsWidgets);
 
     // Lanjut ke Checkout -> isi catatan -> simpan draft dari AppBar.
-    await tester.tap(find.text('Rp146.000'));
+    await tester.tap(find.byKey(const ValueKey('cart-checkout-btn')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('RINCIAN'));
     await tester.pumpAndSettle();

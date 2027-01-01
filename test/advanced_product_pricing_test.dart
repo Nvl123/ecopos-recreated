@@ -305,10 +305,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('TAMBAHKAN'));
     await tester.pumpAndSettle();
-    expect(find.text('Rp21.000'), findsOneWidget);
+    expect(find.text('Rp21.000,00'), findsWidgets);
 
     // Lanjut ke Checkout -> pastikan tampil 1.5 kg.
-    await tester.tap(find.text('Rp21.000'));
+    await tester.tap(find.byKey(const ValueKey('cart-checkout-btn')));
     await tester.pumpAndSettle();
     expect(find.text('1.5 kg'), findsOneWidget);
   });

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -8,8 +10,17 @@ import '../utils/format.dart';
 import '../widgets/common.dart';
 import 'checkout_screen.dart';
 
-/// Tambah Transaksi: pick products, see the running cart and continue to
-/// the checkout (Rincian) screen.
+/// Computes up to 2 uppercase initials from the first word of [name]
+/// (e.g. "Lilin 2500" -> "LI", "1p Teh Poci" -> "1P", "1 Ds ABC" -> "1").
+String _productInitials(String name) {
+  final trimmed = name.trim();
+  if (trimmed.isEmpty) return '?';
+  final firstWord = trimmed.split(RegExp(r'\s+')).first;
+  return firstWord.substring(0, math.min(2, firstWord.length)).toUpperCase();
+}
+
+/// Tambah Transaksi: pick products, swipe up the lightweight GPU-translated
+/// cart sheet to inspect/edit items, and continue to checkout (Rincian).
 class AddTransactionScreen extends StatefulWidget {
   const AddTransactionScreen({super.key});
 
@@ -17,167 +28,93 @@ class AddTransactionScreen extends StatefulWidget {
   State<AddTransactionScreen> createState() => _AddTransactionScreenState();
 }
 
-class _AddTransactionScreenState extends State<AddTransactionScreen> {
+class _AddTransactionScreenState extends State<AddTransactionScreen>
+    with SingleTickerProviderStateMixin {
   final TextEditingController _searchController = TextEditingController();
+  final ScrollController _cartScrollController = ScrollController();
+  late final AnimationController _expandController;
+
   String _query = '';
   String _selectedCategory = 'Semua';
+  double _dragStartValue = 0;
+  double _overscrollAccum = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _expandController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+    );
+  }
 
   @override
   void dispose() {
     _searchController.dispose();
+    _cartScrollController.dispose();
+    _expandController.dispose();
     super.dispose();
   }
 
-  void _openCartSheet() {
-    final state = EcoScope.read(context);
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) {
-        return StatefulBuilder(
-          builder: (ctx, setSheetState) {
-            final items = state.cart;
-            return EcoSheetShell(
-              padding: const EdgeInsets.fromLTRB(16, 2, 16, 16),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxHeight: MediaQuery.of(ctx).size.height * 0.64,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        Text(
-                          'Keranjang',
-                          style: ecoText(
-                            size: 18,
-                            weight: FontWeight.w700,
-                            color: const Color(0xFF5C5C5C),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '${formatQty(state.cartCount)} item',
-                          style: ecoText(size: 12.5, color: EcoColors.textSoft),
-                        ),
-                        const Spacer(),
-                        if (items.isNotEmpty)
-                          TextButton(
-                            onPressed: () {
-                              state.clearCart();
-                              setSheetState(() {});
-                            },
-                            style: TextButton.styleFrom(
-                              foregroundColor: EcoColors.greenDeep,
-                              padding: const EdgeInsets.symmetric(horizontal: 8),
-                              minimumSize: const Size(0, 34),
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            child: Text(
-                              'Hapus semua',
-                              style: ecoText(
-                                size: 13.5,
-                                weight: FontWeight.w700,
-                                color: EcoColors.greenDeep,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    if (items.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 26),
-                        child: Text(
-                          'Keranjang masih kosong',
-                          style: ecoText(size: 14.5, color: EcoColors.text),
-                        ),
-                      )
-                    else
-                      Flexible(
-                        child: ListView.separated(
-                          shrinkWrap: true,
-                          padding: const EdgeInsets.only(top: 6),
-                          itemCount: items.length,
-                          separatorBuilder: (_, _) =>
-                              const Divider(height: 18, color: Color(0xFFEEEEEE)),
-                          itemBuilder: (context, index) {
-                            final item = items[index];
-                            final isFraction = state.isFractionUnit(
-                              item.unitName,
-                            );
-                            return _CartItemRow(
-                              item: item,
-                              useDecimal: state.useDecimal,
-                              onMinus: () {
-                                state.decrementFromCart(
-                                  item.product.id,
-                                  variantId: item.variant?.id,
-                                  step: isFraction ? 0.5 : 1,
-                                );
-                                setSheetState(() {});
-                              },
-                              onPlus: () {
-                                state.addToCart(
-                                  item.product,
-                                  variant: item.variant,
-                                  qty: isFraction ? 0.5 : 1,
-                                );
-                                setSheetState(() {});
-                              },
-                              onEditQty: () async {
-                                final qty = await _promptQty(
-                                  item.product,
-                                  variant: item.variant,
-                                  initialQty: item.qty,
-                                  isFraction: isFraction,
-                                );
-                                if (qty == null) return;
-                                state.setCartQty(
-                                  item.product.id,
-                                  qty,
-                                  variantId: item.variant?.id,
-                                );
-                                setSheetState(() {});
-                              },
-                            );
-                          },
-                        ),
-                      ),
-                    if (items.isNotEmpty) ...[
-                      const Divider(height: 20, color: Color(0xFFE8E8E8)),
-                      Row(
-                        children: [
-                          Text(
-                            'Total',
-                            style: ecoText(
-                              size: 14.5,
-                              weight: FontWeight.w700,
-                              color: const Color(0xFF5C5C5C),
-                            ),
-                          ),
-                          const Spacer(),
-                          Text(
-                            formatRupiah(state.cartTotal),
-                            style: ecoText(
-                              size: 17,
-                              weight: FontWeight.w700,
-                              color: EcoColors.cyan,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            );
-          },
-        );
-      },
+  void _expandSheet() {
+    _overscrollAccum = 0;
+    _expandController.animateTo(
+      1.0,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
     );
+  }
+
+  void _collapseSheet() {
+    _overscrollAccum = 0;
+    if (_cartScrollController.hasClients && _cartScrollController.offset > 0) {
+      _cartScrollController.jumpTo(0);
+    }
+    _expandController.animateTo(
+      0.0,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  void _toggleSheet() {
+    if (_expandController.value >= 0.5) {
+      _collapseSheet();
+    } else {
+      _expandSheet();
+    }
+  }
+
+  void _onSheetDragStart(DragStartDetails _) {
+    _dragStartValue = _expandController.value;
+    _overscrollAccum = 0;
+  }
+
+  void _onSheetDragUpdate(DragUpdateDetails details, double dragRange) {
+    if (dragRange <= 1) return;
+    _expandController.value =
+        (_expandController.value - details.delta.dy / dragRange).clamp(0.0, 1.0);
+  }
+
+  void _onSheetDragEnd(DragEndDetails details) {
+    final velocity = details.primaryVelocity ?? 0;
+    if (velocity < -120) {
+      _expandSheet();
+    } else if (velocity > 120) {
+      _collapseSheet();
+    } else if (_dragStartValue < 0.5) {
+      if (_expandController.value > 0.15) {
+        _expandSheet();
+      } else {
+        _collapseSheet();
+      }
+    } else {
+      if (_expandController.value < 0.85) {
+        _collapseSheet();
+      } else {
+        _expandSheet();
+      }
+    }
   }
 
   Future<double?> _promptQty(
@@ -185,6 +122,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     ProductVariant? variant,
     double initialQty = 1,
     required bool isFraction,
+    required bool useDecimal,
+    bool showRemove = false,
   }) {
     return showModalBottomSheet<double>(
       context: context,
@@ -195,6 +134,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         variant: variant,
         initialQty: initialQty,
         isFraction: isFraction,
+        useDecimal: useDecimal,
+        showRemove: showRemove,
       ),
     );
   }
@@ -218,6 +159,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           product,
           variant: pickedVariant,
           isFraction: true,
+          useDecimal: state.useDecimal,
         );
         if (qty != null && qty > 0 && mounted) {
           state.addToCart(product, variant: pickedVariant, qty: qty);
@@ -229,7 +171,11 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
     }
 
     if (state.isFractionUnit(product.unit)) {
-      final qty = await _promptQty(product, isFraction: true);
+      final qty = await _promptQty(
+        product,
+        isFraction: true,
+        useDecimal: state.useDecimal,
+      );
       if (qty != null && qty > 0 && mounted) {
         state.addToCart(product, qty: qty);
       }
@@ -257,7 +203,10 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
   void _goToCheckout() {
     final state = EcoScope.read(context);
     if (!state.hasCartItems) {
-      showEcoSnack(context, 'Keranjang masih kosong. Tambahkan produk terlebih dahulu.');
+      showEcoSnack(
+        context,
+        'Keranjang masih kosong. Tambahkan produk terlebih dahulu.',
+      );
       return;
     }
     Navigator.of(context).push(
@@ -278,115 +227,265 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
           product.sku.toLowerCase().contains(query) ||
           product.category.toLowerCase().contains(query);
     }).toList();
+    final items = state.cart;
 
-    return EcoScaffold(
-      header: ColoredBox(
-        color: EcoColors.header,
-        child: Column(
-          children: [
-            EcoAppBar(
-              title: 'Tambah Transaksi',
-              leading: EcoIconButton(
-                icon: Icons.close_rounded,
-                tooltip: 'Tutup',
-                onTap: () => Navigator.of(context).maybePop(),
-              ),
-              actions: [
-                EcoIconButton(
-                  icon: Icons.qr_code_scanner_rounded,
-                  tooltip: 'Pindai barcode',
-                  onTap: () => showEcoSnack(
-                    context,
-                    'Pemindaian barcode belum tersedia pada demo UI ini',
-                  ),
-                ),
-              ],
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 0, 10, 14),
-              child: Row(
+    return Scaffold(
+      backgroundColor: EcoColors.headerDeep,
+      bottomNavigationBar: ColoredBox(
+        color: Colors.white,
+        child: SafeArea(
+          top: false,
+          child: _CartFooterBar(
+            total: state.cartTotal,
+            useDecimal: state.useDecimal,
+            onSave: _saveDraft,
+            onCheckout: _goToCheckout,
+          ),
+        ),
+      ),
+      body: SafeArea(
+        bottom: false,
+        child: ColoredBox(
+          color: EcoColors.bg,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              const appBarHeight = 55.0;
+              const collapsedHeight = 56.0;
+              final sheetHeight = math.max(
+                collapsedHeight,
+                constraints.maxHeight - appBarHeight,
+              );
+              final maxOffset = math.max(0.0, sheetHeight - collapsedHeight);
+              final dragRange = math.max(1.0, maxOffset);
+
+              return Stack(
+                clipBehavior: Clip.hardEdge,
                 children: [
-                  Expanded(
-                    child: EcoSearchField(
-                      controller: _searchController,
-                      hint: 'Nama / SKU / Barcode',
-                      onChanged: (value) => setState(() => _query = value),
+                  // Layer 1: Static header + search + categories + product list.
+                  // Isolated in a RepaintBoundary so dragging the sheet never
+                  // rebuilds or repaints the product list.
+                  RepaintBoundary(
+                    child: Column(
+                      children: [
+                        ColoredBox(
+                          color: EcoColors.header,
+                          child: Column(
+                            children: [
+                              EcoAppBar(
+                                title: 'Tambah Transaksi',
+                                leading: EcoIconButton(
+                                  icon: Icons.close_rounded,
+                                  tooltip: 'Tutup',
+                                  onTap: () =>
+                                      Navigator.of(context).maybePop(),
+                                ),
+                                actions: [
+                                  EcoIconButton(
+                                    icon: Icons.qr_code_scanner_rounded,
+                                    tooltip: 'Pindai barcode',
+                                    onTap: () => showEcoSnack(
+                                      context,
+                                      'Pemindaian barcode belum tersedia pada demo UI ini',
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Padding(
+                                padding:
+                                    const EdgeInsets.fromLTRB(14, 0, 10, 14),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: EcoSearchField(
+                                        controller: _searchController,
+                                        hint: 'Nama / SKU / Barcode',
+                                        onChanged: (value) =>
+                                            setState(() => _query = value),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    EcoIconButton(
+                                      icon: Icons.edit_rounded,
+                                      tooltip: 'Ubah produk',
+                                      onTap: () => showEcoSnack(
+                                        context,
+                                        'Ubah produk cepat belum tersedia pada demo UI ini',
+                                      ),
+                                    ),
+                                    EcoIconButton(
+                                      icon: Icons.grid_view_rounded,
+                                      tooltip: 'Tampilan grid',
+                                      onTap: () => showEcoSnack(
+                                        context,
+                                        'Tampilan grid produk belum tersedia pada demo UI ini',
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          height: 49,
+                          color: EcoColors.blueLight,
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            itemCount: state.categories.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(width: 8),
+                            itemBuilder: (context, index) {
+                              final category = state.categories[index];
+                              return Center(
+                                child: EcoFilterChip(
+                                  label: category,
+                                  selected: _selectedCategory == category,
+                                  onTap: () => setState(
+                                    () => _selectedCategory = category,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                        Expanded(
+                          child: products.isEmpty
+                              ? const Padding(
+                                  padding: EdgeInsets.only(bottom: 56),
+                                  child: EcoEmptyPlaceholder(
+                                    icon: Icons.search_off_rounded,
+                                    title: 'Produk tidak ditemukan',
+                                    message:
+                                        'Coba kategori atau kata kunci lain.',
+                                  ),
+                                )
+                              : ListView.builder(
+                                  padding: const EdgeInsets.only(
+                                    top: 2,
+                                    bottom: 64,
+                                  ),
+                                  itemCount: products.length,
+                                  itemBuilder: (context, index) {
+                                    final product = products[index];
+                                    return _AddProductRow(
+                                      product: product,
+                                      qty: state.cartQtyFor(product.id),
+                                      useDecimal: state.useDecimal,
+                                      categoryColor: state.colorForCategory(
+                                        product.category,
+                                      ),
+                                      onTap: () =>
+                                          _onTapProduct(state, product),
+                                    );
+                                  },
+                                ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 6),
-                  EcoIconButton(
-                    icon: Icons.edit_rounded,
-                    tooltip: 'Ubah produk',
-                    onTap: () => showEcoSnack(
-                      context,
-                      'Ubah produk cepat belum tersedia pada demo UI ini',
+
+                  // Layer 2: Scrim dimming the entire screen including the
+                  // green AppBar when the cart sheet is pulled up.
+                  Positioned.fill(
+                    child: AnimatedBuilder(
+                      animation: _expandController,
+                      builder: (context, _) {
+                        final progress = _expandController.value;
+                        return IgnorePointer(
+                          ignoring: progress <= 0.01,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: _collapseSheet,
+                            child: ColoredBox(
+                              color: Colors.black.withValues(
+                                alpha: 0.35 * progress,
+                              ),
+                            ),
+                          ),
+                        );
+                      },
                     ),
                   ),
-                  EcoIconButton(
-                    icon: Icons.grid_view_rounded,
-                    tooltip: 'Tampilan grid',
-                    onTap: () => showEcoSnack(
-                      context,
-                      'Tampilan grid produk belum tersedia pada demo UI ini',
+
+                  // Layer 3: Constant-height cart sheet translated on the GPU.
+                  // Zero relayout and zero product-list rebuild per drag frame.
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: appBarHeight,
+                    bottom: 0,
+                    child: AnimatedBuilder(
+                      animation: _expandController,
+                      child: RepaintBoundary(
+                        child: _CartSheetBody(
+                          items: items,
+                          useDecimal: state.useDecimal,
+                          colorForCategory: state.colorForCategory,
+                          expandAnimation: _expandController,
+                          scrollController: _cartScrollController,
+                          onToggle: _toggleSheet,
+                          onDragStart: _onSheetDragStart,
+                          onDragUpdate: (d) => _onSheetDragUpdate(d, dragRange),
+                          onDragEnd: _onSheetDragEnd,
+                          onOverscrollCollapse: (overscroll) {
+                            _overscrollAccum += overscroll;
+                            if (_overscrollAccum > 18) {
+                              _collapseSheet();
+                            }
+                          },
+                          onResetOverscroll: () => _overscrollAccum = 0,
+                          onClearAll: () {
+                            state.clearCart();
+                            _collapseSheet();
+                          },
+                          onTapItem: (item) async {
+                            final isFraction = state.isFractionUnit(
+                              item.unitName,
+                            );
+                            final qty = await _promptQty(
+                              item.product,
+                              variant: item.variant,
+                              initialQty: item.qty,
+                              isFraction: isFraction,
+                              useDecimal: state.useDecimal,
+                              showRemove: true,
+                            );
+                            if (qty == null || !mounted) return;
+                            if (qty <= 0) {
+                              state.removeFromCart(
+                                item.product.id,
+                                variantId: item.variant?.id,
+                              );
+                              if (state.cart.isEmpty) {
+                                _collapseSheet();
+                              }
+                            } else {
+                              state.setCartQty(
+                                item.product.id,
+                                qty,
+                                variantId: item.variant?.id,
+                              );
+                            }
+                          },
+                        ),
+                      ),
+                      builder: (context, child) {
+                        return Transform.translate(
+                          offset: Offset(
+                            0,
+                            maxOffset * (1.0 - _expandController.value),
+                          ),
+                          child: child,
+                        );
+                      },
                     ),
                   ),
                 ],
-              ),
-            ),
-          ],
+              );
+            },
+          ),
         ),
-      ),
-      bottomColor: Colors.white,
-      bottom: _CartBottomSheet(
-        total: state.cartTotal,
-        onOpenCart: _openCartSheet,
-        onSave: _saveDraft,
-        onCheckout: _goToCheckout,
-      ),
-      body: Column(
-        children: [
-          Container(
-            height: 49,
-            color: EcoColors.blueLight,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              itemCount: state.categories.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (context, index) {
-                final category = state.categories[index];
-                return Center(
-                  child: EcoFilterChip(
-                    label: category,
-                    selected: _selectedCategory == category,
-                    onTap: () => setState(() => _selectedCategory = category),
-                  ),
-                );
-              },
-            ),
-          ),
-          Expanded(
-            child: products.isEmpty
-                ? const EcoEmptyPlaceholder(
-                    icon: Icons.search_off_rounded,
-                    title: 'Produk tidak ditemukan',
-                    message: 'Coba kategori atau kata kunci lain.',
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.only(top: 2, bottom: 8),
-                    itemCount: products.length,
-                    itemBuilder: (context, index) {
-                      final product = products[index];
-                      return _AddProductRow(
-                        product: product,
-                        qty: state.cartQtyFor(product.id),
-                        useDecimal: state.useDecimal,
-                        onTap: () => _onTapProduct(state, product),
-                      );
-                    },
-                  ),
-          ),
-        ],
       ),
     );
   }
@@ -397,12 +496,14 @@ class _AddProductRow extends StatelessWidget {
     required this.product,
     required this.qty,
     required this.useDecimal,
+    required this.categoryColor,
     required this.onTap,
   });
 
   final Product product;
   final double qty;
   final bool useDecimal;
+  final Color categoryColor;
   final VoidCallback onTap;
 
   @override
@@ -429,10 +530,11 @@ class _AddProductRow extends StatelessWidget {
                       ),
                       alignment: Alignment.center,
                       child: Text(
-                        '1',
+                        _productInitials(product.name),
                         style: ecoText(
-                          size: 16,
-                          color: const Color(0xFF757575),
+                          size: 14.5,
+                          weight: FontWeight.w500,
+                          color: const Color(0xFF5C5C5C),
                         ),
                       ),
                     ),
@@ -463,7 +565,7 @@ class _AddProductRow extends StatelessWidget {
                       ),
                   ],
                 ),
-                const SizedBox(width: 16),
+                const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -471,6 +573,14 @@ class _AddProductRow extends StatelessWidget {
                     children: [
                       Row(
                         children: [
+                          if (product.isFeatured) ...[
+                            const Icon(
+                              Icons.star_rounded,
+                              size: 16,
+                              color: Color(0xFFF5B400),
+                            ),
+                            const SizedBox(width: 4),
+                          ],
                           Expanded(
                             child: Text(
                               product.name,
@@ -497,20 +607,30 @@ class _AddProductRow extends StatelessWidget {
                       const SizedBox(height: 4),
                       Row(
                         children: [
-                          EcoCategoryChip(category: product.category),
-                          const SizedBox(width: 8),
-                          Text(
-                            product.sku,
-                            style: ecoText(
-                              size: 12,
-                              color: const Color(0xFF757575),
-                            ),
+                          EcoCategoryChip(
+                            category: product.category,
+                            color: categoryColor,
                           ),
-                          const Spacer(),
+                          if (product.sku.isNotEmpty) ...[
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                product.sku,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: ecoText(
+                                  size: 12,
+                                  color: const Color(0xFF757575),
+                                ),
+                              ),
+                            ),
+                          ] else
+                            const Spacer(),
+                          const SizedBox(width: 8),
                           Text(
                             product.stockLabel,
                             style: ecoText(
-                              size: 9.8,
+                              size: 10.5,
                               color: const Color(0xFF757575),
                             ),
                           ),
@@ -528,283 +648,360 @@ class _AddProductRow extends StatelessWidget {
   }
 }
 
-class _CartItemRow extends StatelessWidget {
-  const _CartItemRow({
-    required this.item,
+class _CartSheetBody extends StatelessWidget {
+  const _CartSheetBody({
+    required this.items,
     required this.useDecimal,
-    required this.onMinus,
-    required this.onPlus,
-    required this.onEditQty,
+    required this.colorForCategory,
+    required this.expandAnimation,
+    required this.scrollController,
+    required this.onToggle,
+    required this.onDragStart,
+    required this.onDragUpdate,
+    required this.onDragEnd,
+    required this.onOverscrollCollapse,
+    required this.onResetOverscroll,
+    required this.onClearAll,
+    required this.onTapItem,
   });
 
-  final CartItem item;
+  final List<CartItem> items;
   final bool useDecimal;
-  final VoidCallback onMinus;
-  final VoidCallback onPlus;
-  final VoidCallback onEditQty;
+  final Color Function(String category) colorForCategory;
+  final Animation<double> expandAnimation;
+  final ScrollController scrollController;
+  final VoidCallback onToggle;
+  final GestureDragStartCallback onDragStart;
+  final GestureDragUpdateCallback onDragUpdate;
+  final GestureDragEndCallback onDragEnd;
+  final ValueChanged<double> onOverscrollCollapse;
+  final VoidCallback onResetOverscroll;
+  final VoidCallback onClearAll;
+  final ValueChanged<CartItem> onTapItem;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      item.displayName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: ecoText(
-                        size: 14,
-                        weight: FontWeight.w700,
-                        color: const Color(0xFF5C5C5C),
+    return Container(
+      key: const ValueKey('cart-swipe-sheet'),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
+        boxShadow: [
+          BoxShadow(
+            color: Color(0x1F000000),
+            blurRadius: 12,
+            offset: Offset(0, -4),
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        color: Colors.transparent,
+        child: Column(
+          children: [
+            GestureDetector(
+              key: const ValueKey('cart-sheet-handle'),
+              behavior: HitTestBehavior.opaque,
+              onTap: onToggle,
+              onVerticalDragStart: onDragStart,
+              onVerticalDragUpdate: onDragUpdate,
+              onVerticalDragEnd: onDragEnd,
+              child: SizedBox(
+                height: 56,
+                child: Column(
+                  children: [
+                    const SizedBox(height: 8),
+                    // Double-line grab handle (=) matching reference UI.
+                    Container(
+                      width: 20,
+                      height: 2,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFD0D0D0),
+                        borderRadius: BorderRadius.circular(1),
                       ),
                     ),
-                  ),
-                  if (item.isWholesaleApplied) ...[
-                    const SizedBox(width: 6),
+                    const SizedBox(height: 3),
                     Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 5,
-                        vertical: 1.5,
-                      ),
+                      width: 20,
+                      height: 2,
                       decoration: BoxDecoration(
-                        color: EcoColors.greenPale,
-                        borderRadius: BorderRadius.circular(4),
+                        color: const Color(0xFFD0D0D0),
+                        borderRadius: BorderRadius.circular(1),
                       ),
-                      child: Text(
-                        'Grosir',
-                        style: ecoText(
-                          size: 9.5,
-                          weight: FontWeight.w700,
-                          color: EcoColors.greenDeep,
+                    ),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.shopping_basket_rounded,
+                              size: 24,
+                              color: Color(0xFF6E6E6E),
+                            ),
+                            const SizedBox(width: 12),
+                            Text(
+                              'KERANJANG',
+                              style: ecoText(
+                                size: 19,
+                                weight: FontWeight.w700,
+                                color: const Color(0xFF757575),
+                              ),
+                            ),
+                            const Spacer(),
+                            if (items.isNotEmpty)
+                              AnimatedBuilder(
+                                animation: expandAnimation,
+                                builder: (context, child) {
+                                  final opacity = expandAnimation.value;
+                                  return IgnorePointer(
+                                    ignoring: opacity < 0.5,
+                                    child: Opacity(
+                                      opacity: opacity,
+                                      child: child,
+                                    ),
+                                  );
+                                },
+                                child: TextButton(
+                                  onPressed: onClearAll,
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: EcoColors.greenDeep,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                    ),
+                                    minimumSize: const Size(0, 32),
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  child: Text(
+                                    'Hapus semua',
+                                    style: ecoText(
+                                      size: 13,
+                                      weight: FontWeight.w700,
+                                      color: EcoColors.greenDeep,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                     ),
                   ],
-                ],
-              ),
-              const SizedBox(height: 2),
-              Text(
-                '${formatRupiah(item.unitPrice, useDecimal: useDecimal)} / ${item.unitName}',
-                style: ecoText(size: 12, color: EcoColors.text),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        Container(
-          height: 34,
-          decoration: BoxDecoration(
-            color: EcoColors.bg,
-            borderRadius: BorderRadius.circular(17),
-            border: Border.all(color: const Color(0xFFE3E3E3)),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _QtyButton(icon: Icons.remove_rounded, onTap: onMinus),
-              InkWell(
-                onTap: onEditQty,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minWidth: 32),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Text(
-                      formatQty(item.qty),
-                      textAlign: TextAlign.center,
-                      style: ecoText(
-                        size: 14,
-                        weight: FontWeight.w700,
-                        color: const Color(0xFF5C5C5C),
-                      ),
-                    ),
-                  ),
                 ),
               ),
-              _QtyButton(icon: Icons.add_rounded, onTap: onPlus),
-            ],
-          ),
-        ),
-        const SizedBox(width: 10),
-        SizedBox(
-          width: 72,
-          child: Text(
-            formatRupiah(item.subtotal, useDecimal: useDecimal),
-            textAlign: TextAlign.right,
-            style: ecoText(
-              size: 13,
-              weight: FontWeight.w700,
-              color: const Color(0xFF5C5C5C),
             ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _QtyButton extends StatelessWidget {
-  const _QtyButton({required this.icon, required this.onTap});
-
-  final IconData icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      shape: const CircleBorder(),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: SizedBox(
-          width: 32,
-          height: 32,
-          child: Icon(icon, size: 19, color: EcoColors.greenDeep),
+            Expanded(
+              child: items.isEmpty
+                  ? Center(
+                      child: Text(
+                        'Keranjang masih kosong',
+                        style: ecoText(size: 14.5, color: EcoColors.text),
+                      ),
+                    )
+                  : NotificationListener<ScrollNotification>(
+                      onNotification: (notification) {
+                        if (notification is OverscrollNotification &&
+                            notification.overscroll < 0 &&
+                            notification.dragDetails != null) {
+                          onOverscrollCollapse(-notification.overscroll);
+                        } else if (notification is ScrollUpdateNotification &&
+                            notification.metrics.pixels > 0) {
+                          onResetOverscroll();
+                        } else if (notification is ScrollEndNotification) {
+                          onResetOverscroll();
+                        }
+                        return false;
+                      },
+                      child: ListView.separated(
+                        controller: scrollController,
+                        physics: const AlwaysScrollableScrollPhysics(
+                          parent: ClampingScrollPhysics(),
+                        ),
+                        padding: const EdgeInsets.fromLTRB(14, 4, 14, 16),
+                        itemCount: items.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
+                          final item = items[index];
+                          return _CartItemCard(
+                            item: item,
+                            useDecimal: useDecimal,
+                            categoryColor:
+                                colorForCategory(item.product.category),
+                            onTap: () => onTapItem(item),
+                          );
+                        },
+                      ),
+                    ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _CartBottomSheet extends StatelessWidget {
-  const _CartBottomSheet({
+class _CartItemCard extends StatelessWidget {
+  const _CartItemCard({
+    required this.item,
+    required this.useDecimal,
+    required this.categoryColor,
+    required this.onTap,
+  });
+
+  final CartItem item;
+  final bool useDecimal;
+  final Color categoryColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final unitPriceText =
+        '${formatRupiah(item.unitPrice, useDecimal: useDecimal)}/${item.unitName}${item.isWholesaleApplied ? ' · Grosir' : ''}';
+    return Material(
+      color: const Color(0xFFE4F6DF),
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      item.displayName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ecoText(
+                        size: 14.5,
+                        weight: FontWeight.w700,
+                        color: const Color(0xFF555555),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    formatRupiah(item.subtotal, useDecimal: useDecimal),
+                    style: ecoText(
+                      size: 15.5,
+                      weight: FontWeight.w500,
+                      color: const Color(0xFF555555),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  EcoCategoryChip(
+                    category: item.product.category,
+                    color: categoryColor,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      unitPriceText,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ecoText(
+                        size: 12.5,
+                        color: const Color(0xFF5E6B5E),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${formatQty(item.qty)} ${item.unitName}',
+                    style: ecoText(
+                      size: 12.5,
+                      color: const Color(0xFF5E6B5E),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CartFooterBar extends StatelessWidget {
+  const _CartFooterBar({
     required this.total,
-    required this.onOpenCart,
+    required this.useDecimal,
     required this.onSave,
     required this.onCheckout,
   });
 
   final int total;
-  final VoidCallback onOpenCart;
+  final bool useDecimal;
   final VoidCallback onSave;
   final VoidCallback onCheckout;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
-        boxShadow: [
-          BoxShadow(
-            color: Color(0x24000000),
-            blurRadius: 14,
-            offset: Offset(0, -5),
-          ),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+      color: Colors.white,
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+      child: Row(
         children: [
-          const SizedBox(height: 9),
-          Container(
-            width: 24,
-            height: 3,
-            decoration: BoxDecoration(
-              color: const Color(0xFFC9C9C9),
-              borderRadius: BorderRadius.circular(2),
+          Material(
+            color: EcoColors.greenPale,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onSave,
+              child: const SizedBox(
+                width: 50,
+                height: 50,
+                child: Icon(
+                  Icons.save_rounded,
+                  size: 26,
+                  color: EcoColors.greenDeep,
+                ),
+              ),
             ),
           ),
-          const SizedBox(height: 4),
-          Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: onOpenCart,
-              child: SizedBox(
-                height: 36,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  child: Row(
+          const SizedBox(width: 10),
+          Expanded(
+            child: Material(
+              color: EcoColors.header,
+              borderRadius: BorderRadius.circular(23),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                key: const ValueKey('cart-checkout-btn'),
+                onTap: onCheckout,
+                child: SizedBox(
+                  height: 46,
+                  child: Stack(
+                    alignment: Alignment.center,
                     children: [
-                      const Icon(
-                        Icons.shopping_basket_rounded,
-                        size: 24,
-                        color: Color(0xFF707070),
-                      ),
-                      const SizedBox(width: 10),
                       Text(
-                        'KERANJANG',
+                        formatRupiah(total, useDecimal: useDecimal),
                         style: ecoText(
-                          size: 20,
+                          size: 18,
                           weight: FontWeight.w700,
-                          color: const Color(0xFF757575),
+                          color: const Color(0xFF2F622B),
                         ),
                       ),
-                      const Spacer(),
-                      const Icon(
-                        Icons.keyboard_arrow_up_rounded,
-                        size: 24,
-                        color: Color(0xFF9A9A9A),
+                      const Positioned(
+                        right: 22,
+                        child: Icon(
+                          Icons.arrow_forward_rounded,
+                          size: 24,
+                          color: Color(0xFF2F622B),
+                        ),
                       ),
                     ],
                   ),
                 ),
               ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 11, 14, 12),
-            child: Row(
-              children: [
-                Material(
-                  color: EcoColors.greenPale,
-                  shape: const CircleBorder(),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: onSave,
-                    child: const SizedBox(
-                      width: 50,
-                      height: 50,
-                      child: Icon(
-                        Icons.save_rounded,
-                        size: 26,
-                        color: EcoColors.greenDeep,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Material(
-                    color: EcoColors.header,
-                    borderRadius: BorderRadius.circular(23),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: onCheckout,
-                      child: SizedBox(
-                        height: 46,
-                        child: Stack(
-                          alignment: Alignment.center,
-                          children: [
-                            Text(
-                              formatRupiah(total),
-                              style: ecoText(
-                                size: 18,
-                                weight: FontWeight.w700,
-                                color: const Color(0xFF2F622B),
-                              ),
-                            ),
-                            const Positioned(
-                              right: 22,
-                              child: Icon(
-                                Icons.arrow_forward_rounded,
-                                size: 24,
-                                color: Color(0xFF2F622B),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
             ),
           ),
         ],
@@ -939,12 +1136,16 @@ class _QtyInputSheet extends StatefulWidget {
     this.variant,
     required this.initialQty,
     required this.isFraction,
+    required this.useDecimal,
+    this.showRemove = false,
   });
 
   final Product product;
   final ProductVariant? variant;
   final double initialQty;
   final bool isFraction;
+  final bool useDecimal;
+  final bool showRemove;
 
   @override
   State<_QtyInputSheet> createState() => _QtyInputSheetState();
@@ -957,6 +1158,7 @@ class _QtyInputSheetState extends State<_QtyInputSheet> {
   String get _title => widget.variant == null
       ? widget.product.name
       : '${widget.product.name} - ${widget.variant!.name}';
+  double get _step => widget.isFraction ? 0.5 : 1.0;
 
   @override
   void initState() {
@@ -974,6 +1176,13 @@ class _QtyInputSheetState extends State<_QtyInputSheet> {
     _controller.removeListener(_onChanged);
     _controller.dispose();
     super.dispose();
+  }
+
+  void _setQty(double qty) {
+    final safe = qty < 0 ? 0.0 : qty;
+    final text = formatQty(safe);
+    _controller.text = text;
+    _controller.selection = TextSelection.collapsed(offset: text.length);
   }
 
   void _apply() {
@@ -1014,42 +1223,67 @@ class _QtyInputSheetState extends State<_QtyInputSheet> {
                 ),
               ),
               const SizedBox(height: 10),
-              EcoOutlinedField(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        key: const ValueKey('qty-input-field'),
-                        controller: _controller,
-                        autofocus: true,
-                        keyboardType: TextInputType.numberWithOptions(
-                          decimal: widget.isFraction,
-                        ),
-                        inputFormatters: [
-                          FilteringTextInputFormatter.allow(
-                            widget.isFraction
-                                ? RegExp(r'[0-9.,]')
-                                : RegExp(r'[0-9]'),
+              Row(
+                children: [
+                  if (widget.showRemove) ...[
+                    _StepperCircleButton(
+                      icon: Icons.remove_rounded,
+                      onTap: () => _setQty(
+                        math.max(_step, currentQty - _step),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  Expanded(
+                    child: EcoOutlinedField(
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              key: const ValueKey('qty-input-field'),
+                              controller: _controller,
+                              autofocus: !widget.showRemove,
+                              keyboardType: TextInputType.numberWithOptions(
+                                decimal: widget.isFraction,
+                              ),
+                              inputFormatters: [
+                                FilteringTextInputFormatter.allow(
+                                  widget.isFraction
+                                      ? RegExp(r'[0-9.,]')
+                                      : RegExp(r'[0-9]'),
+                                ),
+                              ],
+                              style: ecoText(
+                                size: 16,
+                                color: EcoColors.textDark,
+                              ),
+                              cursorColor: EcoColors.greenDeep,
+                              decoration: const InputDecoration(
+                                isCollapsed: true,
+                                border: InputBorder.none,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            _unitName,
+                            style: ecoText(
+                              size: 14.5,
+                              weight: FontWeight.w700,
+                              color: EcoColors.textSoft,
+                            ),
                           ),
                         ],
-                        style: ecoText(size: 16, color: EcoColors.textDark),
-                        cursorColor: EcoColors.greenDeep,
-                        decoration: const InputDecoration(
-                          isCollapsed: true,
-                          border: InputBorder.none,
-                        ),
                       ),
                     ),
-                    Text(
-                      _unitName,
-                      style: ecoText(
-                        size: 14.5,
-                        weight: FontWeight.w700,
-                        color: EcoColors.textSoft,
-                      ),
+                  ),
+                  if (widget.showRemove) ...[
+                    const SizedBox(width: 8),
+                    _StepperCircleButton(
+                      icon: Icons.add_rounded,
+                      onTap: () => _setQty(currentQty + _step),
                     ),
                   ],
-                ),
+                ],
               ),
               const SizedBox(height: 10),
               Wrap(
@@ -1059,19 +1293,14 @@ class _QtyInputSheetState extends State<_QtyInputSheet> {
                   for (final preset in presets)
                     ActionChip(
                       label: Text('${formatQty(preset)} $_unitName'),
-                      onPressed: () {
-                        _controller.text = formatQty(preset);
-                        _controller.selection = TextSelection.collapsed(
-                          offset: _controller.text.length,
-                        );
-                      },
+                      onPressed: () => _setQty(preset),
                     ),
                 ],
               ),
               if (currentQty > 0) ...[
                 const SizedBox(height: 10),
                 Text(
-                  '${formatRupiah(previewUnitPrice)} / $_unitName${isWholesale ? ' (Harga Grosir)' : ''} · Total ${formatRupiah((previewUnitPrice * currentQty).round())}',
+                  '${formatRupiah(previewUnitPrice, useDecimal: widget.useDecimal)} / $_unitName${isWholesale ? ' (Harga Grosir)' : ''} · Total ${formatRupiah((previewUnitPrice * currentQty).round(), useDecimal: widget.useDecimal)}',
                   style: ecoText(
                     size: 13,
                     weight: FontWeight.w700,
@@ -1080,13 +1309,67 @@ class _QtyInputSheetState extends State<_QtyInputSheet> {
                 ),
               ],
               const SizedBox(height: 14),
-              EcoPillButton(
-                label: 'TAMBAHKAN',
-                height: 44,
-                onTap: currentQty > 0 ? _apply : null,
-              ),
+              if (widget.showRemove)
+                Row(
+                  children: [
+                    TextButton.icon(
+                      onPressed: () => Navigator.of(context).pop(0.0),
+                      icon: const Icon(
+                        Icons.delete_outline_rounded,
+                        size: 20,
+                        color: Color(0xFFC62828),
+                      ),
+                      label: Text(
+                        'Hapus',
+                        style: ecoText(
+                          size: 14,
+                          weight: FontWeight.w700,
+                          color: const Color(0xFFC62828),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: EcoPillButton(
+                        label: 'SIMPAN',
+                        height: 44,
+                        onTap: currentQty > 0 ? _apply : null,
+                      ),
+                    ),
+                  ],
+                )
+              else
+                EcoPillButton(
+                  label: 'TAMBAHKAN',
+                  height: 44,
+                  onTap: currentQty > 0 ? _apply : null,
+                ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StepperCircleButton extends StatelessWidget {
+  const _StepperCircleButton({required this.icon, required this.onTap});
+
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: EcoColors.greenPale,
+      shape: const CircleBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: SizedBox(
+          width: 40,
+          height: 40,
+          child: Icon(icon, size: 22, color: EcoColors.greenDeep),
         ),
       ),
     );

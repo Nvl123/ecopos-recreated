@@ -1,4 +1,5 @@
 import 'package:eco_pos/main.dart';
+import 'package:eco_pos/state.dart';
 import 'package:eco_pos/widgets/common.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -64,25 +65,31 @@ void main() {
     expect(find.text('Tambah Transaksi'), findsOneWidget);
 
     // Add products: 2x 73.000 + 1x 27.000 = 173.000
-    await tester.tap(find.text('1 Ds ABC Botol 200'));
-    await tester.pump();
-    await tester.tap(find.text('1 Ds ABC Botol 200'));
-    await tester.pump();
-    await tester.tap(find.text('1 Ds Aqua vit 240 ml'));
-    await tester.pump();
+    await tester.tap(find.text('1 Ds ABC Botol 200').first);
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.keyboard_arrow_up_rounded), findsNothing);
+    await tester.tap(find.text('1 Ds ABC Botol 200').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1 Ds Aqua vit 240 ml').first);
+    await tester.pumpAndSettle();
     expect(find.text('Rp173.000'), findsOneWidget);
 
-    // Open cart sheet and close it again.
-    await tester.tap(find.text('KERANJANG'));
+    // Swipe up to expand GPU-translated cart sheet and swipe down to collapse.
+    final handleFinder = find.byKey(const ValueKey('cart-sheet-handle'));
+    final collapsedTop = tester.getTopLeft(handleFinder).dy;
+    await tester.drag(handleFinder, const Offset(0, -240));
     await tester.pumpAndSettle();
-    expect(find.text('Keranjang'), findsOneWidget);
+    final expandedTop = tester.getTopLeft(handleFinder).dy;
+    expect(expandedTop, lessThan(collapsedTop));
     expect(find.text('Hapus semua'), findsOneWidget);
-    expect(find.text('3 item'), findsOneWidget);
-    await tester.tapAt(const Offset(20, 90));
+    expect(find.text('2 pcs'), findsOneWidget);
+    expect(find.text('1 pcs'), findsOneWidget);
+    await tester.drag(handleFinder, const Offset(0, 240));
     await tester.pumpAndSettle();
+    expect(tester.getTopLeft(handleFinder).dy, closeTo(collapsedTop, 2));
 
     // Continue to checkout.
-    await tester.tap(find.text('Rp173.000'));
+    await tester.tap(find.byKey(const ValueKey('cart-checkout-btn')));
     await tester.pumpAndSettle();
     expect(find.text('Rincian'), findsOneWidget);
     expect(find.text('Total Akhir'), findsOneWidget);
@@ -563,5 +570,73 @@ void main() {
     expect(find.text('PRODUK TERLAKU'), findsOneWidget);
     expect(find.text('KATEGORI TERLAKU'), findsOneWidget);
     expect(find.text('Tidak Ada Data'), findsWidgets);
+  });
+
+  testWidgets('keranjang swipe ringan tampil kartu hijau dan bisa ubah qty',
+      (tester) async {
+    tester.view.physicalSize = const Size(360, 704);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final state = EcoState();
+    addTearDown(state.dispose);
+
+    await tester.pumpWidget(EcoApp(state: state, showSplash: false));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Pesanan Baru'));
+    await tester.pumpAndSettle();
+
+    final productsToAdd = [
+      state.products[0].name,
+      state.products[1].name,
+      state.products[2].name,
+      state.products[3].name,
+    ];
+    for (final name in productsToAdd) {
+      await tester.tap(find.text(name).first);
+      await tester.pumpAndSettle();
+    }
+
+    final handleFinder = find.byKey(const ValueKey('cart-sheet-handle'));
+    final sheetFinder = find.byKey(const ValueKey('cart-swipe-sheet'));
+    expect(find.byIcon(Icons.keyboard_arrow_up_rounded), findsNothing);
+    final collapsedTop = tester.getTopLeft(handleFinder).dy;
+
+    // Swipe up handle to reveal all 4 pale-green cart cards.
+    await tester.drag(handleFinder, const Offset(0, -240));
+    await tester.pumpAndSettle();
+    final expandedTop = tester.getTopLeft(handleFinder).dy;
+    expect(expandedTop, lessThan(collapsedTop));
+    for (final name in productsToAdd) {
+      expect(
+        find.descendant(of: sheetFinder, matching: find.text(name)),
+        findsOneWidget,
+      );
+    }
+    expect(
+      find.descendant(of: sheetFinder, matching: find.text('1 pcs')),
+      findsNWidgets(4),
+    );
+
+    // Tap first card to open qty sheet, increment to 2, and save.
+    await tester.tap(
+      find.descendant(of: sheetFinder, matching: find.text(productsToAdd[0])),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.add_rounded));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('SIMPAN'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: sheetFinder, matching: find.text('2 pcs')),
+      findsOneWidget,
+    );
+
+    // Swipe down on handle to collapse back to original position.
+    await tester.drag(handleFinder, const Offset(0, 240));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(handleFinder).dy, closeTo(collapsedTop, 2));
   });
 }
