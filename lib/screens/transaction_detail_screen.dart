@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../domain/numbering_generator.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
@@ -281,6 +282,18 @@ class _InfoTab extends StatelessWidget {
             child: Column(
               children: [
                 _InfoValueRow(label: 'Nomor Invoice', value: trx.invoice),
+                if (trx.queueNumber != null) ...[
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 7),
+                    child: Divider(height: 1, color: Color(0xFFBDBDBD)),
+                  ),
+                  _InfoValueRow(
+                    label: 'Nomor Antrian',
+                    value: QueueNumberScheduler.formatQueueNumber(
+                      trx.queueNumber!,
+                    ),
+                  ),
+                ],
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 7),
                   child: Divider(height: 1, color: Color(0xFFBDBDBD)),

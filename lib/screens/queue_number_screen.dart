@@ -136,12 +136,15 @@ class _QueueNumberScreenState extends State<QueueNumberScreen> {
 
   void _save() {
     final state = EcoScope.read(context);
+    final parsedNext = int.tryParse(_nextController.text.trim()) ?? 1;
+    final parsedStart = int.tryParse(_startController.text.trim()) ?? 1;
     state.setSetting(() {
       state.queueEnabled = _enabled;
-      state.nextQueueNumber = int.tryParse(_nextController.text.trim()) ?? 1;
+      state.nextQueueNumber = parsedNext <= 0 ? 1 : parsedNext;
       state.queueResetSchedule = _schedule;
-      state.queueStartNumber = int.tryParse(_startController.text.trim()) ?? 1;
+      state.queueStartNumber = parsedStart <= 0 ? 1 : parsedStart;
       state.queueResetTime = _resetTime;
+      state.markQueueConfigured();
     });
     Navigator.of(context).pop();
     showEcoSnack(context, 'Pengaturan nomor antrian disimpan');

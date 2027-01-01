@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../domain/numbering_generator.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../utils/format.dart';
@@ -83,6 +84,29 @@ class SuccessScreen extends StatelessWidget {
               style: ecoText(size: 24, color: EcoColors.text),
             ),
           ),
+          if (transaction.queueNumber != null) ...[
+            const SizedBox(height: 8),
+            Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: EcoColors.greenPale,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Text(
+                  'Antrian ${QueueNumberScheduler.formatQueueNumber(transaction.queueNumber!)}',
+                  style: ecoText(
+                    size: 13.5,
+                    weight: FontWeight.w700,
+                    color: EcoColors.greenDeep,
+                  ),
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 21),
           Center(
             child: Container(

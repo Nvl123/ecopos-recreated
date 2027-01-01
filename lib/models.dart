@@ -195,6 +195,7 @@ class TransactionRecord {
     this.taxInclusive = false,
     this.countTaxAsIncome = false,
     this.totalCostAmount,
+    this.queueNumber,
   });
 
   final String id;
@@ -224,6 +225,7 @@ class TransactionRecord {
   final bool taxInclusive;
   final bool countTaxAsIncome;
   final int? totalCostAmount;
+  final int? queueNumber;
 
   bool get isExpense => type == 'EXPENSE';
   bool get isIncome => !isExpense;
@@ -287,6 +289,7 @@ class TransactionRecord {
       taxInclusive: taxInclusive,
       countTaxAsIncome: countTaxAsIncome,
       totalCostAmount: totalCostAmount,
+      queueNumber: queueNumber,
     );
   }
 

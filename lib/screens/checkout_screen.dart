@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../domain/numbering_generator.dart';
 import '../domain/pricing_calculator.dart';
 import '../models.dart';
 import '../state.dart';
@@ -721,7 +722,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           ),
           const SizedBox(height: 7),
           Text(
-            state.queueEnabled ? 'A-001' : '-',
+            state.queueEnabled
+                ? QueueNumberScheduler.formatQueueNumber(
+                    state.previewNextQueueNumber(),
+                  )
+                : '-',
             style: ecoText(size: 15, color: EcoColors.text),
           ),
         ],

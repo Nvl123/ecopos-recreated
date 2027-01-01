@@ -4,10 +4,10 @@ import 'package:flutter/material.dart';
 
 import 'data/local/database_seeder.dart';
 import 'data/repositories/repositories.dart';
+import 'domain/numbering_generator.dart';
 import 'domain/pricing_calculator.dart';
 import 'models.dart';
 import 'theme.dart';
-import 'utils/format.dart';
 
 /// Global app state backed by [EcoRepositories] (SQLite via drift).
 ///
@@ -616,7 +616,7 @@ class EcoState extends ChangeNotifier {
   final List<TransactionRecord> _transactions = [];
   final Map<String, List<TransactionPayment>> _paymentsByTransaction = {};
   int _invoiceCounter = 0;
-  int _lastQueueReset = DateTime.now().millisecondsSinceEpoch;
+  int? _lastQueueResetMs;
 
   UnmodifiableListView<TransactionRecord> get transactions =>
       UnmodifiableListView(_transactions);
@@ -635,15 +635,10 @@ class EcoState extends ChangeNotifier {
     );
   }
 
-  static const List<String> _invoiceSuffixes = [
-    'DPE',
-    'KLA',
-    'MRA',
-    'NBS',
-    'RTA',
-  ];
-
-  /// Generate next invoice number based on current invoiceType setting.
+  /// Generate next invoice number based on current [invoiceType] setting.
+  ///
+  /// Queue numbering is tracked independently via [TransactionRecord.queueNumber]
+  /// so enabling the queue never overrides the invoice format.
   String generateInvoiceNumber({
     DateTime? date,
     String? manual,
@@ -653,128 +648,76 @@ class EcoState extends ChangeNotifier {
     final trimmed = manual?.trim() ?? '';
     if (trimmed.isNotEmpty) return trimmed;
 
-    // When queue is enabled, invoice number is just the queue number
-    // When queue is disabled, use the configured invoice format
-    if (queueEnabled) {
-      resetQueueIfNeeded(dateToUse);
-      return '$prefix-${twoDigits(nextQueueNumber).padLeft(6, '0')}';
+    final generated = InvoiceNumberGenerator.generate(
+      invoiceType: invoiceType,
+      date: dateToUse,
+      prefix: prefix,
+      existingInvoices: _transactions.map((trx) => trx.invoice),
+      defaultSequence: _invoiceCounter,
+      manual: manual,
+    );
+    if (invoiceType != 'Tanggal + Urutan' && invoiceType != 'Angka Urut') {
+      _invoiceCounter++;
     }
-
-    switch (invoiceType) {
-      case 'Bawaan':
-        // IN/YYYYMMDD/counter-suffix (keep original suffix pattern)
-        final suffix = _invoiceSuffixes[_invoiceCounter % _invoiceSuffixes.length];
-        _invoiceCounter++;
-        final numericSuffix = twoDigits(suffix.length).padLeft(3, '0');
-        return '$prefix${compactDate(dateToUse)}/$numericSuffix-$suffix';
-
-      case 'Tanggal + Urutan':
-        // IN/YYYYMMDD/N (sequential within day)
-        final counter = _getDailyInvoiceCounter(dateToUse);
-        final next = counter + 1;
-        _setDailyInvoiceCounter(dateToUse, next);
-        return '$prefix${compactDate(dateToUse)}/$next';
-
-      case 'Angka Urut':
-        // IN-000001 (global sequential)
-        final next = _invoiceCounter + 1;
-        _invoiceCounter++;
-        return '$prefix${twoDigits(next).padLeft(6, '0')}';
-
-      default:
-        return '$prefix${compactDate(dateToUse)}/TXK-001';
-    }
+    return generated;
   }
 
-  /// Get sequential invoice counter for the given date (daily mode).
-  int _getDailyInvoiceCounter(DateTime date) {
-    resetQueueIfNeeded(date);
-    // Find the most recent invoice for this date
-    var highest = 1;
-    for (var i = 0; i < _transactions.length; i++) {
-      final trx = _transactions[i];
-      if (trx.createdAt.year == date.year &&
-          trx.createdAt.month == date.month &&
-          trx.createdAt.day == date.day &&
-          !trx.isCancelled) {
-        // Extract number from 'IN/YYYYMMDD/N' format
-        final parts = trx.invoice.split('/');
-        int num = 1;
-        if (parts.length >= 3) {
-          num = int.tryParse(parts[2]) ?? 1;
-        }
-        if (num > highest) highest = num;
-      }
-    }
-    return highest;
+  /// Pure preview of the queue number that the next sale transaction will get.
+  int previewNextQueueNumber({DateTime? now}) {
+    final effectiveNow = now ?? DateTime.now();
+    final lastResetAt = _lastQueueResetMs == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(_lastQueueResetMs!);
+    final willReset = QueueNumberScheduler.shouldReset(
+      now: effectiveNow,
+      schedule: queueResetSchedule,
+      resetTime: queueResetTime,
+      lastResetAt: lastResetAt,
+    );
+    return willReset ? queueStartNumber : nextQueueNumber;
   }
 
-  /// Set the daily invoice counter for the given date.
-  void _setDailyInvoiceCounter(DateTime date, int value) {
-    // This is a simple counter stored in memory; for persistent daily count,
-    // we would need to track it historically. For now, we use the simple approach.
+  /// Marks the queue baseline timestamp to [now] so a user-configured
+  /// [nextQueueNumber] is not immediately reset on the next transaction.
+  void markQueueConfigured([DateTime? now]) {
+    _lastQueueResetMs = (now ?? DateTime.now()).millisecondsSinceEpoch;
   }
 
-  /// Automatically reset queue number if needed.
-  void resetQueueIfNeeded(DateTime? dateToUse) {
-    final date = dateToUse ?? DateTime.now();
-    final schedule = queueResetSchedule;
-    final rtc = queueResetTime;
-
-    // Parse reset time (HH.MM)
-    final parts = rtc.split('.');
-    if (parts.length != 2) return;
-    final hour = int.tryParse(parts[0]);
-    final minute = int.tryParse(parts[1]);
-    if (hour == null || minute == null) return;
-
-    final resetTime = DateTime(date.year, date.month, date.day, hour, minute);
-
-    // Check if we need to reset based on schedule
-    final now = date;
-    var shouldReset = false;
-
-    if (schedule == 'Harian') {
-      // Reset if today is a new day after reset time
-      shouldReset = now.millisecondsSinceEpoch >= resetTime.millisecondsSinceEpoch && dateToUse == null;
-    } else if (schedule == 'Mingguan') {
-      // Reset if it's Monday and time is after reset time
-      final dayOfWeek = now.weekday;
-      if (dayOfWeek == DateTime.monday) {
-        // Check if last reset was this week
-        final lastResetTime = DateTime.fromMillisecondsSinceEpoch(_lastQueueReset);
-        final lastDate = DateTime(lastResetTime.year, lastResetTime.month, lastResetTime.day);
-        final currentDate = DateTime(now.year, now.month, now.day);
-        shouldReset = lastDate.difference(currentDate).inDays > 0 && now.isAfter(resetTime);
-      }
-    } else if (schedule == 'Bulanan') {
-      // Reset on the 1st of month after reset time
-      if (now.day == 1) {
-        // Check if last reset was this month
-        final lastResetTime = DateTime.fromMillisecondsSinceEpoch(_lastQueueReset);
-        if (lastResetTime.year != now.year || lastResetTime.month != now.month) {
-          shouldReset = now.isAfter(resetTime);
-        }
-      }
-    } else if (schedule == 'Tahunan') {
-      // Reset on January 1st after reset time
-      // Calculate day of year manually
-      final startDate = DateTime(now.year, 1, 1);
-      final dayOfYear = now.difference(startDate).inDays + 1;
-      if (dayOfYear == 1) {
-        // Check if last reset was this year
-        final lastResetTime = DateTime.fromMillisecondsSinceEpoch(_lastQueueReset);
-        if (lastResetTime.year != now.year) {
-          shouldReset = now.isAfter(resetTime);
-        }
-      }
+  /// Automatically resets [nextQueueNumber] to [queueStartNumber] when the
+  /// configured schedule and reset time boundary has passed since the last
+  /// queue update. Returns `true` when a reset occurred.
+  bool resetQueueIfNeeded([DateTime? now]) {
+    final effectiveNow = now ?? DateTime.now();
+    if (_lastQueueResetMs == null) {
+      _lastQueueResetMs = effectiveNow.millisecondsSinceEpoch;
+      final baselineMs = _lastQueueResetMs!;
+      _enqueueWrite(
+        (repos) => repos.settings.setValue('lastQueueResetAt', baselineMs),
+      );
+      return false;
     }
 
-    if (shouldReset) {
-      nextQueueNumber = queueStartNumber;
-      _lastQueueReset = now.millisecondsSinceEpoch;
-      notifyListeners();
-    }
+    final lastResetAt = DateTime.fromMillisecondsSinceEpoch(_lastQueueResetMs!);
+    final shouldReset = QueueNumberScheduler.shouldReset(
+      now: effectiveNow,
+      schedule: queueResetSchedule,
+      resetTime: queueResetTime,
+      lastResetAt: lastResetAt,
+    );
+    if (!shouldReset) return false;
+
+    nextQueueNumber = queueStartNumber;
+    _lastQueueResetMs = effectiveNow.millisecondsSinceEpoch;
+    final nextVal = nextQueueNumber;
+    final resetMs = _lastQueueResetMs!;
+    notifyListeners();
+    _enqueueWrite(
+      (repos) => repos.settings.setValues({
+        'nextQueueNumber': nextVal,
+        'lastQueueResetAt': resetMs,
+      }),
+    );
+    return true;
   }
 
   TransactionRecord addTransaction({
@@ -788,6 +731,17 @@ class EcoState extends ChangeNotifier {
     PricingBreakdown? pricing,
   }) {
     final now = createdAt ?? DateTime.now();
+    int? assignedQueue;
+    int? nextQueueToPersist;
+    int? resetAtToPersist;
+    if (queueEnabled) {
+      resetQueueIfNeeded(now);
+      assignedQueue = nextQueueNumber;
+      nextQueueNumber = assignedQueue + 1;
+      _lastQueueResetMs = now.millisecondsSinceEpoch;
+      nextQueueToPersist = nextQueueNumber;
+      resetAtToPersist = _lastQueueResetMs;
+    }
     final cartItems = _cart.map((item) => item.copy()).toList(growable: false);
     final computedCost =
         pricing?.totalCost ??
@@ -822,6 +776,7 @@ class EcoState extends ChangeNotifier {
       countTaxAsIncome: pricing?.countTaxAsIncome ?? countTaxAsIncome,
       totalCostAmount: computedCost,
       totalAmount: pricing?.grandTotal,
+      queueNumber: assignedQueue,
     );
     _transactions.insert(0, record);
     // Potong stok lokal untuk produk ber-trackStock; ledger SQLite (SALE)
@@ -859,10 +814,21 @@ class EcoState extends ChangeNotifier {
         total: pricing?.grandTotal,
         taxInclusive: pricing?.taxInclusive,
         totalCost: computedCost,
+        queueNumber: assignedQueue,
         itemDiscounts: itemDiscounts,
         adjustStock: true,
       ),
     );
+    if (nextQueueToPersist != null && resetAtToPersist != null) {
+      final qNext = nextQueueToPersist;
+      final qResetAt = resetAtToPersist;
+      _enqueueWrite(
+        (repos) => repos.settings.setValues({
+          'nextQueueNumber': qNext,
+          'lastQueueResetAt': qResetAt,
+        }),
+      );
+    }
     _persistCurrentCart();
     return record;
   }
@@ -1070,6 +1036,7 @@ class EcoState extends ChangeNotifier {
     'receiptShowPrintDate': receiptShowPrintDate,
     'receiptShowTotalItems': receiptShowTotalItems,
     'lastBackup': lastBackup.millisecondsSinceEpoch,
+    'lastQueueResetAt': _lastQueueResetMs ?? 0,
   };
 
   void _applySettings(Map<String, String> values) {
@@ -1159,6 +1126,8 @@ class EcoState extends ChangeNotifier {
     if (backupMs > 0) {
       lastBackup = DateTime.fromMillisecondsSinceEpoch(backupMs);
     }
+    final resetMs = readInt('lastQueueResetAt', 0);
+    _lastQueueResetMs = resetMs > 0 ? resetMs : null;
   }
 
   // ---------------------------------------------------------------------------

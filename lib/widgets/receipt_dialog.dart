@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../domain/numbering_generator.dart';
 import '../models.dart';
 import '../theme.dart';
 import '../utils/format.dart';
@@ -74,6 +75,11 @@ class _ReceiptBody extends StatelessWidget {
         const DashedDivider(color: Color(0xFFCFCFCF)),
         const SizedBox(height: 10),
         _kv('No. Invoice', record.invoice),
+        if (record.queueNumber != null)
+          _kv(
+            'No. Antrian',
+            QueueNumberScheduler.formatQueueNumber(record.queueNumber!),
+          ),
         _kv('Tanggal', formatTanggalWaktu(record.createdAt)),
         _kv('Pembayaran', record.method),
         if (record.customer != 'Tidak ada' && record.customer.isNotEmpty)

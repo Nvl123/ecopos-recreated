@@ -60,6 +60,7 @@ class TransactionRepository {
       countTaxAsIncome: countTaxAsIncome,
       totalCostAmount: row.totalCost.round(),
       totalAmount: row.total.round(),
+      queueNumber: row.queueNumber,
     );
   }
 
@@ -227,7 +228,7 @@ class TransactionRepository {
               customerName: Value(record.customer),
               note: Value(record.note),
               printNote: Value(record.printNote),
-              queueNumber: Value(queueNumber),
+              queueNumber: Value(queueNumber ?? record.queueNumber),
               createdAt: createdMs,
               updatedAt: ts,
             ),
