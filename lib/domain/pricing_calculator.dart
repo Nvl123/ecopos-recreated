@@ -124,8 +124,8 @@ class PricingCalculator {
 
     for (var i = 0; i < input.items.length; i++) {
       final item = input.items[i];
-      final gross = item.product.price * item.qty;
-      final cost = item.product.costPrice * item.qty;
+      final gross = item.subtotal;
+      final cost = item.totalCost;
       grossList.add(gross);
       costList.add(cost);
       subtotal += gross;

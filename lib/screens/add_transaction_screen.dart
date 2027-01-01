@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../models.dart';
 import '../state.dart';
@@ -58,7 +59,7 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          '${state.cartCount} item',
+                          '${formatQty(state.cartCount)} item',
                           style: ecoText(size: 12.5, color: EcoColors.textSoft),
                         ),
                         const Spacer(),
@@ -104,14 +105,41 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                               const Divider(height: 18, color: Color(0xFFEEEEEE)),
                           itemBuilder: (context, index) {
                             final item = items[index];
+                            final isFraction = state.isFractionUnit(
+                              item.unitName,
+                            );
                             return _CartItemRow(
                               item: item,
+                              useDecimal: state.useDecimal,
                               onMinus: () {
-                                state.decrementFromCart(item.product.id);
+                                state.decrementFromCart(
+                                  item.product.id,
+                                  variantId: item.variant?.id,
+                                  step: isFraction ? 0.5 : 1,
+                                );
                                 setSheetState(() {});
                               },
                               onPlus: () {
-                                state.addToCart(item.product);
+                                state.addToCart(
+                                  item.product,
+                                  variant: item.variant,
+                                  qty: isFraction ? 0.5 : 1,
+                                );
+                                setSheetState(() {});
+                              },
+                              onEditQty: () async {
+                                final qty = await _promptQty(
+                                  item.product,
+                                  variant: item.variant,
+                                  initialQty: item.qty,
+                                  isFraction: isFraction,
+                                );
+                                if (qty == null) return;
+                                state.setCartQty(
+                                  item.product.id,
+                                  qty,
+                                  variantId: item.variant?.id,
+                                );
                                 setSheetState(() {});
                               },
                             );
@@ -150,6 +178,65 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
         );
       },
     );
+  }
+
+  Future<double?> _promptQty(
+    Product product, {
+    ProductVariant? variant,
+    double initialQty = 1,
+    required bool isFraction,
+  }) {
+    return showModalBottomSheet<double>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _QtyInputSheet(
+        product: product,
+        variant: variant,
+        initialQty: initialQty,
+        isFraction: isFraction,
+      ),
+    );
+  }
+
+  Future<void> _onTapProduct(EcoState state, Product product) async {
+    if (product.hasVariants && product.variants.isNotEmpty) {
+      final pickedVariant = await showModalBottomSheet<ProductVariant>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (_) => _VariantPickerSheet(
+          product: product,
+          useDecimal: state.useDecimal,
+          qtyForVariant: (vId) =>
+              state.cartQtyFor(product.id, variantId: vId),
+        ),
+      );
+      if (pickedVariant == null || !mounted) return;
+      if (state.isFractionUnit(pickedVariant.unit)) {
+        final qty = await _promptQty(
+          product,
+          variant: pickedVariant,
+          isFraction: true,
+        );
+        if (qty != null && qty > 0 && mounted) {
+          state.addToCart(product, variant: pickedVariant, qty: qty);
+        }
+      } else {
+        state.addToCart(product, variant: pickedVariant);
+      }
+      return;
+    }
+
+    if (state.isFractionUnit(product.unit)) {
+      final qty = await _promptQty(product, isFraction: true);
+      if (qty != null && qty > 0 && mounted) {
+        state.addToCart(product, qty: qty);
+      }
+      return;
+    }
+
+    state.addToCart(product);
   }
 
   void _saveDraft() {
@@ -293,7 +380,8 @@ class _AddTransactionScreenState extends State<AddTransactionScreen> {
                       return _AddProductRow(
                         product: product,
                         qty: state.cartQtyFor(product.id),
-                        onTap: () => state.addToCart(product),
+                        useDecimal: state.useDecimal,
+                        onTap: () => _onTapProduct(state, product),
                       );
                     },
                   ),
@@ -308,11 +396,13 @@ class _AddProductRow extends StatelessWidget {
   const _AddProductRow({
     required this.product,
     required this.qty,
+    required this.useDecimal,
     required this.onTap,
   });
 
   final Product product;
-  final int qty;
+  final double qty;
+  final bool useDecimal;
   final VoidCallback onTap;
 
   @override
@@ -361,7 +451,7 @@ class _AddProductRow extends StatelessWidget {
                           ),
                           alignment: Alignment.center,
                           child: Text(
-                            qty > 99 ? '99+' : '$qty',
+                            qty > 99 ? '99+' : formatQty(qty),
                             style: ecoText(
                               size: 10,
                               weight: FontWeight.w700,
@@ -395,7 +485,7 @@ class _AddProductRow extends StatelessWidget {
                           ),
                           const SizedBox(width: 8),
                           Text(
-                            formatRupiah(product.price),
+                            product.priceRangeLabel(useDecimal: useDecimal),
                             style: ecoText(
                               size: 14.5,
                               weight: FontWeight.w700,
@@ -441,13 +531,17 @@ class _AddProductRow extends StatelessWidget {
 class _CartItemRow extends StatelessWidget {
   const _CartItemRow({
     required this.item,
+    required this.useDecimal,
     required this.onMinus,
     required this.onPlus,
+    required this.onEditQty,
   });
 
   final CartItem item;
+  final bool useDecimal;
   final VoidCallback onMinus;
   final VoidCallback onPlus;
+  final VoidCallback onEditQty;
 
   @override
   Widget build(BuildContext context) {
@@ -457,19 +551,46 @@ class _CartItemRow extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                item.product.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: ecoText(
-                  size: 14,
-                  weight: FontWeight.w700,
-                  color: const Color(0xFF5C5C5C),
-                ),
+              Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      item.displayName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ecoText(
+                        size: 14,
+                        weight: FontWeight.w700,
+                        color: const Color(0xFF5C5C5C),
+                      ),
+                    ),
+                  ),
+                  if (item.isWholesaleApplied) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1.5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: EcoColors.greenPale,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        'Grosir',
+                        style: ecoText(
+                          size: 9.5,
+                          weight: FontWeight.w700,
+                          color: EcoColors.greenDeep,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
               const SizedBox(height: 2),
               Text(
-                '${formatRupiah(item.product.price)} / ${item.product.unit}',
+                '${formatRupiah(item.unitPrice, useDecimal: useDecimal)} / ${item.unitName}',
                 style: ecoText(size: 12, color: EcoColors.text),
               ),
             ],
@@ -487,15 +608,21 @@ class _CartItemRow extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               _QtyButton(icon: Icons.remove_rounded, onTap: onMinus),
-              SizedBox(
-                width: 26,
-                child: Text(
-                  '${item.qty}',
-                  textAlign: TextAlign.center,
-                  style: ecoText(
-                    size: 14,
-                    weight: FontWeight.w700,
-                    color: const Color(0xFF5C5C5C),
+              InkWell(
+                onTap: onEditQty,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 32),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Text(
+                      formatQty(item.qty),
+                      textAlign: TextAlign.center,
+                      style: ecoText(
+                        size: 14,
+                        weight: FontWeight.w700,
+                        color: const Color(0xFF5C5C5C),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -507,7 +634,7 @@ class _CartItemRow extends StatelessWidget {
         SizedBox(
           width: 72,
           child: Text(
-            formatRupiah(item.subtotal),
+            formatRupiah(item.subtotal, useDecimal: useDecimal),
             textAlign: TextAlign.right,
             style: ecoText(
               size: 13,
@@ -681,6 +808,286 @@ class _CartBottomSheet extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _VariantPickerSheet extends StatelessWidget {
+  const _VariantPickerSheet({
+    required this.product,
+    required this.useDecimal,
+    required this.qtyForVariant,
+  });
+
+  final Product product;
+  final bool useDecimal;
+  final double Function(String variantId) qtyForVariant;
+
+  @override
+  Widget build(BuildContext context) {
+    return EcoSheetShell(
+      padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.6,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Pilih Varian · ${product.name}',
+              style: ecoText(
+                size: 17,
+                weight: FontWeight.w700,
+                color: const Color(0xFF4D4D4D),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Flexible(
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: product.variants.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 8),
+                itemBuilder: (context, index) {
+                  final v = product.variants[index];
+                  final qty = qtyForVariant(v.id);
+                  return Material(
+                    color: EcoColors.bg,
+                    borderRadius: BorderRadius.circular(10),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => Navigator.of(context).pop(v),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 11,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    v.name,
+                                    style: ecoText(
+                                      size: 14.5,
+                                      weight: FontWeight.w700,
+                                      color: EcoColors.textDark,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    v.stockLabel,
+                                    style: ecoText(
+                                      size: 12,
+                                      color: EcoColors.textSoft,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (qty > 0) ...[
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: EcoColors.greenPale,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  '${formatQty(qty)}x',
+                                  style: ecoText(
+                                    size: 11.5,
+                                    weight: FontWeight.w700,
+                                    color: EcoColors.greenDeep,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                            ],
+                            Text(
+                              formatRupiah(v.price, useDecimal: useDecimal),
+                              style: ecoText(
+                                size: 14,
+                                weight: FontWeight.w700,
+                                color: EcoColors.cyan,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _QtyInputSheet extends StatefulWidget {
+  const _QtyInputSheet({
+    required this.product,
+    this.variant,
+    required this.initialQty,
+    required this.isFraction,
+  });
+
+  final Product product;
+  final ProductVariant? variant;
+  final double initialQty;
+  final bool isFraction;
+
+  @override
+  State<_QtyInputSheet> createState() => _QtyInputSheetState();
+}
+
+class _QtyInputSheetState extends State<_QtyInputSheet> {
+  late final TextEditingController _controller;
+
+  String get _unitName => widget.variant?.unit ?? widget.product.unit;
+  String get _title => widget.variant == null
+      ? widget.product.name
+      : '${widget.product.name} - ${widget.variant!.name}';
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: formatQty(widget.initialQty));
+    _controller.addListener(_onChanged);
+  }
+
+  void _onChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_onChanged);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _apply() {
+    final qty = parseFlexibleDouble(_controller.text);
+    if (qty <= 0) return;
+    Navigator.of(context).pop(qty);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final currentQty = parseFlexibleDouble(_controller.text);
+    final previewUnitPrice = widget.product.effectiveUnitPrice(
+      qty: currentQty > 0 ? currentQty : 1,
+      variant: widget.variant,
+    );
+    final basePrice = widget.variant?.price ?? widget.product.price;
+    final isWholesale = previewUnitPrice != basePrice;
+    final presets = widget.isFraction
+        ? const [0.5, 1.0, 1.5, 2.0]
+        : const [1.0, 2.0, 5.0, 10.0];
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: EcoSheetShell(
+        padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                _title,
+                style: ecoText(
+                  size: 17,
+                  weight: FontWeight.w700,
+                  color: const Color(0xFF4D4D4D),
+                ),
+              ),
+              const SizedBox(height: 10),
+              EcoOutlinedField(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: const ValueKey('qty-input-field'),
+                        controller: _controller,
+                        autofocus: true,
+                        keyboardType: TextInputType.numberWithOptions(
+                          decimal: widget.isFraction,
+                        ),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(
+                            widget.isFraction
+                                ? RegExp(r'[0-9.,]')
+                                : RegExp(r'[0-9]'),
+                          ),
+                        ],
+                        style: ecoText(size: 16, color: EcoColors.textDark),
+                        cursorColor: EcoColors.greenDeep,
+                        decoration: const InputDecoration(
+                          isCollapsed: true,
+                          border: InputBorder.none,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      _unitName,
+                      style: ecoText(
+                        size: 14.5,
+                        weight: FontWeight.w700,
+                        color: EcoColors.textSoft,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  for (final preset in presets)
+                    ActionChip(
+                      label: Text('${formatQty(preset)} $_unitName'),
+                      onPressed: () {
+                        _controller.text = formatQty(preset);
+                        _controller.selection = TextSelection.collapsed(
+                          offset: _controller.text.length,
+                        );
+                      },
+                    ),
+                ],
+              ),
+              if (currentQty > 0) ...[
+                const SizedBox(height: 10),
+                Text(
+                  '${formatRupiah(previewUnitPrice)} / $_unitName${isWholesale ? ' (Harga Grosir)' : ''} · Total ${formatRupiah((previewUnitPrice * currentQty).round())}',
+                  style: ecoText(
+                    size: 13,
+                    weight: FontWeight.w700,
+                    color: isWholesale ? EcoColors.greenDeep : EcoColors.cyan,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 14),
+              EcoPillButton(
+                label: 'TAMBAHKAN',
+                height: 44,
+                onTap: currentQty > 0 ? _apply : null,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -921,6 +921,7 @@ class _CheckoutItemRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const brown = EcoColors.brown;
+    final useDecimal = EcoScope.of(context).useDecimal;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -929,7 +930,7 @@ class _CheckoutItemRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                item.product.name,
+                item.displayName,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: ecoText(
@@ -941,7 +942,7 @@ class _CheckoutItemRow extends StatelessWidget {
               ),
               const SizedBox(height: 3),
               Text(
-                '${item.product.category} \u00B7 ${formatRupiah(item.product.price)}',
+                '${item.product.category} \u00B7 ${formatRupiah(item.unitPrice, useDecimal: useDecimal)}${item.isWholesaleApplied ? ' (Grosir)' : ''}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: ecoText(

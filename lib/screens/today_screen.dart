@@ -245,7 +245,7 @@ class _TransactionListRow extends StatelessWidget {
     final note = transaction.note.trim();
     final itemSummary = transaction.items
         .take(2)
-        .map((item) => '${item.product.name} ×${item.qty}')
+        .map((item) => '${item.displayName} ×${formatQty(item.qty)}')
         .join(', ');
     final extra = transaction.items.length - 2;
     final fallbackSubtitle = transaction.items.isEmpty
@@ -255,12 +255,14 @@ class _TransactionListRow extends StatelessWidget {
     final statusLabel = isExpense && !cancelled
         ? 'PENGELUARAN'
         : transaction.status;
+    final useDecimal = EcoScope.of(context).useDecimal;
     final amount = formatRupiah(
       isExpense ? -transaction.total : transaction.total,
+      useDecimal: useDecimal,
     );
     final bottomRightLabel = transaction.items.isEmpty
         ? transaction.method
-        : '${transaction.totalQty} item';
+        : '${formatQty(transaction.totalQty)} item';
 
     return Column(
       children: [

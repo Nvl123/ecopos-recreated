@@ -186,7 +186,7 @@ void main() {
       category: category,
       price: price,
       costPrice: 8000,
-      stock: stock,
+      stock: stock.toDouble(),
       warningLimit: 3,
       unit: 'cup',
       trackStock: trackStock,
@@ -539,7 +539,7 @@ void main() {
         category: 'Minuman',
         price: price,
         costPrice: costPrice,
-        stock: stock,
+        stock: stock.toDouble(),
         trackStock: trackStock,
       );
       await repos.products.upsert(product, recordOutbox: false);

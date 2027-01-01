@@ -226,7 +226,7 @@ class _ActiveCartSection extends StatelessWidget {
     required this.onDeleteDraft,
   });
 
-  final int cartCount;
+  final double cartCount;
   final int cartTotal;
   final List<CartItem> items;
   final List<ActiveCartRecord> drafts;
@@ -306,7 +306,7 @@ class _ActiveCartSection extends StatelessWidget {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
-                                '$cartCount item di keranjang',
+                                '${formatQty(cartCount)} item di keranjang',
                                 style: ecoText(
                                   size: 14.5,
                                   weight: FontWeight.w700,
@@ -366,7 +366,7 @@ class _ActiveCartSection extends StatelessWidget {
   String _itemsSummary(List<CartItem> list) {
     final names = list
         .take(2)
-        .map((item) => '${item.qty} ${item.product.name}')
+        .map((item) => '${formatQty(item.qty)} ${item.displayName}')
         .join(', ');
     final remaining = list.length - 2;
     return remaining > 0 ? '$names +$remaining lainnya' : names;
@@ -438,7 +438,7 @@ class _DraftCartCard extends StatelessWidget {
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          '· ${draft.itemCount} item',
+                          '· ${formatQty(draft.itemCount)} item',
                           style: ecoText(size: 12, color: EcoColors.textSoft),
                         ),
                       ],

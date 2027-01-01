@@ -14,22 +14,33 @@ class TransactionRepository {
     List<TransactionItemRow> itemRows, {
     bool countTaxAsIncome = false,
   }) {
-    final items = itemRows
-        .map(
-          (i) => CartItem(
-            product: Product(
-              id: i.productId ?? i.id,
+    final items = itemRows.map((i) {
+      final hasVariant = i.variantId != null && i.variantId!.isNotEmpty;
+      final variant = hasVariant
+          ? ProductVariant(
+              id: i.variantId!,
               name: i.productName,
               sku: i.sku ?? '',
-              category: i.categoryName,
               price: i.unitPrice.round(),
-              unit: i.unit,
               costPrice: i.costPrice.round(),
-            ),
-            qty: i.qty.round(),
-          ),
-        )
-        .toList();
+              unit: i.unit,
+            )
+          : null;
+      return CartItem(
+        product: Product(
+          id: i.productId ?? i.id,
+          name: i.productName,
+          sku: i.sku ?? '',
+          category: i.categoryName,
+          price: i.unitPrice.round(),
+          unit: i.unit,
+          costPrice: i.costPrice.round(),
+          hasVariants: hasVariant,
+        ),
+        variant: variant,
+        qty: i.qty,
+      );
+    }).toList();
 
     final taxAmt = row.taxAmount.round();
     final expectedInclusive =
@@ -194,10 +205,7 @@ class TransactionRepository {
     final computedCost =
         totalCost ??
         record.totalCostAmount ??
-        record.items.fold<int>(
-          0,
-          (sum, item) => sum + (item.product.costPrice * item.qty),
-        );
+        record.items.fold<int>(0, (sum, item) => sum + item.totalCost);
     final change = record.paid > computedTotal
         ? record.paid - computedTotal
         : 0;
@@ -255,56 +263,115 @@ class TransactionRepository {
                 id: itemId,
                 transactionId: record.id,
                 productId: Value(prodRow?.id),
-                productName: item.product.name,
+                variantId: Value(item.variant?.id),
+                productName: item.displayName,
                 categoryName: Value(item.product.category),
-                sku: Value(item.product.sku.isEmpty ? null : item.product.sku),
-                unit: Value(item.product.unit),
-                unitPrice: Value(item.product.price.toDouble()),
-                costPrice: Value(item.product.costPrice.toDouble()),
-                qty: Value(item.qty.toDouble()),
+                sku: Value(
+                  (item.variant?.sku.isNotEmpty == true
+                          ? item.variant!.sku
+                          : item.product.sku)
+                      .isEmpty
+                      ? null
+                      : (item.variant?.sku.isNotEmpty == true
+                            ? item.variant!.sku
+                            : item.product.sku),
+                ),
+                unit: Value(item.unitName),
+                unitPrice: Value(item.unitPrice.toDouble()),
+                costPrice: Value(item.unitCostPrice.toDouble()),
+                qty: Value(item.qty),
                 discountAmount: Value(itemDiscount.toDouble()),
                 subtotal: Value(netItemSubtotal.toDouble()),
               ),
             );
 
-        if (adjustStock && prodRow != null && !prodRow.unlimited) {
-          final delta = -item.qty.toDouble();
-          await (db.update(
-            db.products,
-          )..where((t) => t.id.equals(prodRow.id))).write(
-            ProductsCompanion(
-              stock: Value(prodRow.stock + delta),
-              updatedAt: Value(ts),
-            ),
-          );
-          final smId = newId();
-          await db
-              .into(db.stockMovements)
-              .insert(
-                StockMovementsCompanion.insert(
-                  id: smId,
-                  productId: prodRow.id,
-                  delta: delta,
-                  reason: 'SALE',
-                  refId: Value(record.id),
-                  createdAt: ts,
+        if (adjustStock && prodRow != null) {
+          final vId = item.variant?.id;
+          if (vId != null) {
+            final vRow = await (db.select(
+              db.productVariants,
+            )..where((t) => t.id.equals(vId))).getSingleOrNull();
+            if (vRow != null && !vRow.unlimited) {
+              final delta = -item.qty;
+              await (db.update(
+                db.productVariants,
+              )..where((t) => t.id.equals(vId))).write(
+                ProductVariantsCompanion(
+                  stock: Value(vRow.stock + delta),
+                  updatedAt: Value(ts),
                 ),
               );
-          if (recordOutbox) {
-            await recordSyncOutbox(
-              db,
-              entityType: 'stock_movements',
-              entityId: smId,
-              operation: 'INSERT',
-              payload: {
-                'id': smId,
-                'product_id': prodRow.id,
-                'delta': delta,
-                'reason': 'SALE',
-                'ref_id': record.id,
-                'created_at': ts,
-              },
+              final smId = newId();
+              await db
+                  .into(db.stockMovements)
+                  .insert(
+                    StockMovementsCompanion.insert(
+                      id: smId,
+                      productId: prodRow.id,
+                      variantId: Value(vId),
+                      delta: delta,
+                      reason: 'SALE',
+                      refId: Value(record.id),
+                      createdAt: ts,
+                    ),
+                  );
+              if (recordOutbox) {
+                await recordSyncOutbox(
+                  db,
+                  entityType: 'stock_movements',
+                  entityId: smId,
+                  operation: 'INSERT',
+                  payload: {
+                    'id': smId,
+                    'product_id': prodRow.id,
+                    'variant_id': vId,
+                    'delta': delta,
+                    'reason': 'SALE',
+                    'ref_id': record.id,
+                    'created_at': ts,
+                  },
+                );
+              }
+            }
+          } else if (!prodRow.unlimited) {
+            final delta = -item.qty;
+            await (db.update(
+              db.products,
+            )..where((t) => t.id.equals(prodRow.id))).write(
+              ProductsCompanion(
+                stock: Value(prodRow.stock + delta),
+                updatedAt: Value(ts),
+              ),
             );
+            final smId = newId();
+            await db
+                .into(db.stockMovements)
+                .insert(
+                  StockMovementsCompanion.insert(
+                    id: smId,
+                    productId: prodRow.id,
+                    delta: delta,
+                    reason: 'SALE',
+                    refId: Value(record.id),
+                    createdAt: ts,
+                  ),
+                );
+            if (recordOutbox) {
+              await recordSyncOutbox(
+                db,
+                entityType: 'stock_movements',
+                entityId: smId,
+                operation: 'INSERT',
+                payload: {
+                  'id': smId,
+                  'product_id': prodRow.id,
+                  'delta': delta,
+                  'reason': 'SALE',
+                  'ref_id': record.id,
+                  'created_at': ts,
+                },
+              );
+            }
           }
         }
       }
@@ -377,6 +444,55 @@ class TransactionRepository {
         for (final item in items) {
           final pid = item.productId;
           if (pid == null) continue;
+          final vId = item.variantId;
+          if (vId != null && vId.isNotEmpty) {
+            final vRow = await (db.select(
+              db.productVariants,
+            )..where((t) => t.id.equals(vId))).getSingleOrNull();
+            if (vRow == null || vRow.unlimited) continue;
+            final delta = item.qty;
+            await (db.update(
+              db.productVariants,
+            )..where((t) => t.id.equals(vId))).write(
+              ProductVariantsCompanion(
+                stock: Value(vRow.stock + delta),
+                updatedAt: Value(ts),
+              ),
+            );
+            final smId = newId();
+            await db
+                .into(db.stockMovements)
+                .insert(
+                  StockMovementsCompanion.insert(
+                    id: smId,
+                    productId: pid,
+                    variantId: Value(vId),
+                    delta: delta,
+                    reason: 'CANCEL_RESTOCK',
+                    refId: Value(id),
+                    createdAt: ts,
+                  ),
+                );
+            if (recordOutbox) {
+              await recordSyncOutbox(
+                db,
+                entityType: 'stock_movements',
+                entityId: smId,
+                operation: 'INSERT',
+                payload: {
+                  'id': smId,
+                  'product_id': pid,
+                  'variant_id': vId,
+                  'delta': delta,
+                  'reason': 'CANCEL_RESTOCK',
+                  'ref_id': id,
+                  'created_at': ts,
+                },
+              );
+            }
+            continue;
+          }
+
           final prodRow = await (db.select(
             db.products,
           )..where((t) => t.id.equals(pid))).getSingleOrNull();

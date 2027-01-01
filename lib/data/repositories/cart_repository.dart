@@ -23,6 +23,35 @@ class CartRepository {
             'price': item.product.price,
             'cost_price': item.product.costPrice,
             'unit': item.product.unit,
+            'stock': item.product.stock,
+            'track_stock': item.product.trackStock,
+            'has_variants': item.product.hasVariants,
+            'wholesale_enabled': item.product.wholesaleEnabled,
+            if (item.product.wholesales.isNotEmpty)
+              'wholesales': item.product.wholesales
+                  .map(
+                    (w) => {
+                      'id': w.id,
+                      'minimum_qty': w.minimumQty,
+                      'price': w.price,
+                      'variant_id': w.variantId,
+                    },
+                  )
+                  .toList(),
+            if (item.variant != null)
+              'variant': {
+                'id': item.variant!.id,
+                'name': item.variant!.name,
+                'sku': item.variant!.sku,
+                'barcode': item.variant!.barcode,
+                'price': item.variant!.price,
+                'cost_price': item.variant!.costPrice,
+                'stock': item.variant!.stock,
+                'warning_limit': item.variant!.warningLimit,
+                'unit': item.variant!.unit,
+                'track_stock': item.variant!.trackStock,
+                'image_key': item.variant!.imageKey,
+              },
             'qty': item.qty,
           },
         )
@@ -36,6 +65,38 @@ class CartRepository {
     final items = <CartItem>[];
     for (final entry in decoded) {
       if (entry is! Map<String, dynamic>) continue;
+      final rawWholesales = entry['wholesales'];
+      final wholesales = <ProductWholesale>[];
+      if (rawWholesales is List) {
+        for (final w in rawWholesales) {
+          if (w is! Map<String, dynamic>) continue;
+          wholesales.add(
+            ProductWholesale(
+              id: (w['id'] ?? '') as String,
+              minimumQty: (w['minimum_qty'] as num?)?.toDouble() ?? 1,
+              price: (w['price'] as num?)?.round() ?? 0,
+              variantId: w['variant_id'] as String?,
+            ),
+          );
+        }
+      }
+      final rawVariant = entry['variant'];
+      ProductVariant? variant;
+      if (rawVariant is Map<String, dynamic>) {
+        variant = ProductVariant(
+          id: (rawVariant['id'] ?? '') as String,
+          name: (rawVariant['name'] ?? '') as String,
+          sku: (rawVariant['sku'] ?? '') as String,
+          barcode: (rawVariant['barcode'] ?? '') as String,
+          price: (rawVariant['price'] as num?)?.round() ?? 0,
+          costPrice: (rawVariant['cost_price'] as num?)?.round() ?? 0,
+          stock: (rawVariant['stock'] as num?)?.toDouble() ?? 0,
+          warningLimit: (rawVariant['warning_limit'] as num?)?.round() ?? 0,
+          unit: (rawVariant['unit'] ?? 'pcs') as String,
+          trackStock: rawVariant['track_stock'] == true,
+          imageKey: rawVariant['image_key'] as String?,
+        );
+      }
       items.add(
         CartItem(
           product: Product(
@@ -46,8 +107,16 @@ class CartRepository {
             price: (entry['price'] as num?)?.round() ?? 0,
             costPrice: (entry['cost_price'] as num?)?.round() ?? 0,
             unit: (entry['unit'] ?? 'pcs') as String,
+            stock: (entry['stock'] as num?)?.toDouble() ?? 1,
+            trackStock: entry['track_stock'] == true,
+            hasVariants: entry['has_variants'] == true || variant != null,
+            wholesaleEnabled:
+                entry['wholesale_enabled'] == true || wholesales.isNotEmpty,
+            variants: variant != null ? [variant] : const [],
+            wholesales: wholesales,
           ),
-          qty: (entry['qty'] as num?)?.round() ?? 1,
+          variant: variant,
+          qty: (entry['qty'] as num?)?.toDouble() ?? 1,
         ),
       );
     }

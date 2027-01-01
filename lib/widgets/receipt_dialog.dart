@@ -89,14 +89,14 @@ class _ReceiptBody extends StatelessWidget {
         const SizedBox(height: 10),
         for (final item in record.items) ...[
           Text(
-            item.product.name,
+            item.displayName,
             style: ecoText(size: 13, weight: FontWeight.w700, color: dark),
           ),
           const SizedBox(height: 2),
           Row(
             children: [
               Text(
-                '${item.qty} ${item.product.unit} x ${formatRupiah(item.product.price)}',
+                '${formatQty(item.qty)} ${item.unitName} x ${formatRupiah(item.unitPrice)}',
                 style: ecoText(size: 12, color: EcoColors.text),
               ),
               const Spacer(),

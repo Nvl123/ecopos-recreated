@@ -44,7 +44,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
   }
 
   Future<void> _editStock(Product product) async {
-    final newStock = await showDialog<int>(
+    final newStock = await showDialog<double>(
       context: context,
       builder: (_) => _StockEditDialog(product: product),
     );
@@ -52,7 +52,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
       EcoScope.read(context).updateProductStock(product.id, newStock);
       showEcoSnack(
         context,
-        'Stok ${product.name} diubah menjadi $newStock ${product.unit}',
+        'Stok ${product.name} diubah menjadi ${formatQty(newStock)} ${product.unit}',
       );
     }
   }
@@ -202,6 +202,7 @@ class _ProductRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final useDecimal = EcoScope.of(context).useDecimal;
     return Column(
       children: [
         Material(
@@ -252,7 +253,9 @@ class _ProductRow extends StatelessWidget {
                               ),
                               const SizedBox(width: 8),
                               Text(
-                                formatRupiah(product.price),
+                                product.priceRangeLabel(
+                                  useDecimal: useDecimal,
+                                ),
                                 style: ecoText(
                                   size: 14.5,
                                   weight: FontWeight.w700,
@@ -379,7 +382,7 @@ class _StockProductRow extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          '${product.stock} ${product.unit}',
+                          '${formatQty(product.stock)} ${product.unit}',
                           style: ecoText(
                             size: 15.5,
                             weight: FontWeight.w500,
@@ -448,9 +451,9 @@ class _StockEditDialog extends StatefulWidget {
 }
 
 class _StockEditDialogState extends State<_StockEditDialog> {
-  late int _draft = widget.product.stock;
+  late double _draft = widget.product.stock;
   late final TextEditingController _controller = TextEditingController(
-    text: _draft.toString(),
+    text: formatQty(_draft),
   );
 
   @override
@@ -459,10 +462,10 @@ class _StockEditDialogState extends State<_StockEditDialog> {
     super.dispose();
   }
 
-  void _setValue(int value) {
+  void _setValue(double value) {
     setState(() {
       _draft = value;
-      _controller.text = value.toString();
+      _controller.text = formatQty(value);
       _controller.selection = TextSelection.collapsed(
         offset: _controller.text.length,
       );
@@ -471,6 +474,10 @@ class _StockEditDialogState extends State<_StockEditDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final isFraction = EcoScope.read(context).isFractionUnit(
+      widget.product.unit,
+    );
+    final step = isFraction ? 0.5 : 1.0;
     return AlertDialog(
       title: const Text('Ubah Stok'),
       content: Column(
@@ -490,7 +497,7 @@ class _StockEditDialogState extends State<_StockEditDialog> {
             children: [
               _StockStepButton(
                 icon: Icons.remove_rounded,
-                onTap: () => _setValue(_draft - 1),
+                onTap: () => _setValue(_draft - step),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -501,12 +508,16 @@ class _StockEditDialogState extends State<_StockEditDialog> {
                     textAlign: TextAlign.center,
                     keyboardType: const TextInputType.numberWithOptions(
                       signed: true,
+                      decimal: true,
                     ),
                     inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp(r'-?[0-9]*')),
+                      FilteringTextInputFormatter.allow(RegExp(r'-?[0-9.,]*')),
                     ],
                     onChanged: (value) {
-                      _draft = int.tryParse(value.trim()) ?? _draft;
+                      final trimmed = value.trim();
+                      if (trimmed.isNotEmpty) {
+                        _draft = parseFlexibleDouble(trimmed);
+                      }
                     },
                     style: ecoText(
                       size: 16,
@@ -524,7 +535,7 @@ class _StockEditDialogState extends State<_StockEditDialog> {
               const SizedBox(width: 10),
               _StockStepButton(
                 icon: Icons.add_rounded,
-                onTap: () => _setValue(_draft + 1),
+                onTap: () => _setValue(_draft + step),
               ),
             ],
           ),
@@ -543,9 +554,11 @@ class _StockEditDialogState extends State<_StockEditDialog> {
           ),
         ),
         TextButton(
-          onPressed: () => Navigator.of(context).pop(
-            int.tryParse(_controller.text.trim()) ?? _draft,
-          ),
+          onPressed: () {
+            final text = _controller.text.trim();
+            final result = text.isEmpty ? _draft : parseFlexibleDouble(text);
+            Navigator.of(context).pop(result);
+          },
           child: Text(
             'Simpan',
             style: ecoText(

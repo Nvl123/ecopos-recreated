@@ -26,8 +26,8 @@ const List<String> _hariSingkat = [
   'Min',
 ];
 
-/// 73000 -> "73.000"
-String formatNumber(int value) {
+/// 73000 -> "73.000" (or "73.000,00" when [useDecimal] is true).
+String formatNumber(int value, {bool useDecimal = false}) {
   final negative = value < 0;
   final digits = value.abs().toString();
   final buffer = StringBuffer();
@@ -38,13 +38,66 @@ String formatNumber(int value) {
       buffer.write('.');
     }
   }
-  return negative ? '-$buffer' : buffer.toString();
+  final formatted = useDecimal ? '$buffer,00' : buffer.toString();
+  return negative ? '-$formatted' : formatted;
 }
 
-/// 73000 -> "Rp73.000"
-String formatRupiah(int value) {
-  if (value < 0) return '-Rp${formatNumber(value.abs())}';
-  return 'Rp${formatNumber(value)}';
+/// 73000 -> "Rp73.000" (or "Rp73.000,00" when [useDecimal] is true).
+String formatRupiah(int value, {bool useDecimal = false}) {
+  if (value < 0) return '-Rp${formatNumber(value.abs(), useDecimal: useDecimal)}';
+  return 'Rp${formatNumber(value, useDecimal: useDecimal)}';
+}
+
+/// Formats a fractional monetary value (e.g. 3932.5 -> "Rp3.932,50").
+String formatDecimalRupiah(double value, {bool useDecimal = false}) {
+  final negative = value < 0;
+  final absVal = value.abs();
+  final whole = absVal.floor();
+  final cents = ((absVal - whole) * 100).round();
+  if (!useDecimal && cents == 0) {
+    return formatRupiah(negative ? -whole : whole);
+  }
+  final resolvedWhole = cents >= 100 ? whole + 1 : whole;
+  final resolvedCents = cents >= 100 ? 0 : cents;
+  final wholeStr = formatNumber(resolvedWhole);
+  final centsStr = resolvedCents.toString().padLeft(2, '0');
+  return negative ? '-Rp$wholeStr,$centsStr' : 'Rp$wholeStr,$centsStr';
+}
+
+/// Formats a quantity cleanly without trailing `.0` (e.g. 2.0 -> "2", 1.5 -> "1.5").
+String formatQty(num qty) {
+  final d = qty.toDouble();
+  if (d.isNaN || d.isInfinite) return '0';
+  final rounded = d.roundToDouble();
+  if ((d - rounded).abs() < 1e-9) {
+    return rounded.toInt().toString();
+  }
+  var text = d.toStringAsFixed(3);
+  while (text.endsWith('0')) {
+    text = text.substring(0, text.length - 1);
+  }
+  if (text.endsWith('.')) {
+    text = text.substring(0, text.length - 1);
+  }
+  return text;
+}
+
+/// Parses a flexible numeric string supporting `.` or `,` as decimal separator.
+double parseFlexibleDouble(String text) {
+  var cleaned = text.trim().replaceAll(RegExp(r'[^0-9.,-]'), '');
+  if (cleaned.isEmpty) return 0;
+  final hasComma = cleaned.contains(',');
+  final hasDot = cleaned.contains('.');
+  if (hasComma && hasDot) {
+    if (cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.')) {
+      cleaned = cleaned.replaceAll('.', '').replaceAll(',', '.');
+    } else {
+      cleaned = cleaned.replaceAll(',', '');
+    }
+  } else if (hasComma) {
+    cleaned = cleaned.replaceAll(',', '.');
+  }
+  return double.tryParse(cleaned) ?? 0;
 }
 
 /// Parses "543.000" back into 543000.

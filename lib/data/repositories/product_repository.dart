@@ -43,10 +43,67 @@ class ProductRepository {
     return map;
   }
 
+  Future<Map<String, List<ProductVariant>>> _variantsByProductIds(
+    List<String> productIds,
+  ) async {
+    if (productIds.isEmpty) return const {};
+    final rows = await (db.select(db.productVariants)
+          ..where(
+            (t) => t.parentProductId.isIn(productIds) & t.deletedAt.isNull(),
+          )
+          ..orderBy([(t) => OrderingTerm.asc(t.name)]))
+        .get();
+    final map = <String, List<ProductVariant>>{};
+    for (final row in rows) {
+      map.putIfAbsent(row.parentProductId, () => []).add(
+            ProductVariant(
+              id: row.id,
+              name: row.name,
+              sku: row.sku ?? '',
+              barcode: row.barcode ?? '',
+              price: row.salesPrice.round(),
+              costPrice: row.productCost.round(),
+              stock: row.stock,
+              warningLimit: row.warningLimit.round(),
+              unit: row.unit,
+              trackStock: !row.unlimited,
+              imageKey: row.imageKey,
+            ),
+          );
+    }
+    return map;
+  }
+
+  Future<Map<String, List<ProductWholesale>>> _wholesalesByProductIds(
+    List<String> productIds,
+  ) async {
+    if (productIds.isEmpty) return const {};
+    final rows = await (db.select(db.productWholesales)
+          ..where((t) => t.productId.isIn(productIds) & t.deletedAt.isNull())
+          ..orderBy([(t) => OrderingTerm.asc(t.minimumQty)]))
+        .get();
+    final map = <String, List<ProductWholesale>>{};
+    for (final row in rows) {
+      final pid = row.productId;
+      if (pid == null) continue;
+      map.putIfAbsent(pid, () => []).add(
+            ProductWholesale(
+              id: row.id,
+              minimumQty: row.minimumQty,
+              price: row.salesPrice.round(),
+              variantId: row.variantId,
+            ),
+          );
+    }
+    return map;
+  }
+
   Product _toDomain(
     ProductRow row, {
     required Map<String, String> categoryNames,
     required Map<String, List<ProductOption>> optionsMap,
+    required Map<String, List<ProductVariant>> variantsMap,
+    required Map<String, List<ProductWholesale>> wholesalesMap,
   }) {
     final catName =
         row.categoryId == null ? defaultCategory : categoryNames[row.categoryId];
@@ -57,7 +114,7 @@ class ProductRepository {
       category: (catName == null || catName.isEmpty) ? defaultCategory : catName,
       price: row.salesPrice.round(),
       unit: row.unit,
-      stock: row.stock.round(),
+      stock: row.stock,
       warningLimit: row.warningLimit.round(),
       costPrice: row.productCost.round(),
       barcode: row.barcode ?? '',
@@ -67,6 +124,8 @@ class ProductRepository {
       trackStock: !row.unlimited,
       imageKey: row.imageKey,
       options: optionsMap[row.id] ?? const [],
+      variants: variantsMap[row.id] ?? const [],
+      wholesales: wholesalesMap[row.id] ?? const [],
     );
   }
 
@@ -148,9 +207,11 @@ class ProductRepository {
     final rows = await stmt.get();
     if (rows.isEmpty) return [];
 
+    final ids = rows.map((r) => r.id).toList();
     final categoryNames = await _categoryNameById();
-    final optionsMap =
-        await _optionsByProductIds(rows.map((r) => r.id).toList());
+    final optionsMap = await _optionsByProductIds(ids);
+    final variantsMap = await _variantsByProductIds(ids);
+    final wholesalesMap = await _wholesalesByProductIds(ids);
 
     return rows
         .map(
@@ -158,6 +219,8 @@ class ProductRepository {
             row,
             categoryNames: categoryNames,
             optionsMap: optionsMap,
+            variantsMap: variantsMap,
+            wholesalesMap: wholesalesMap,
           ),
         )
         .toList();
@@ -170,10 +233,14 @@ class ProductRepository {
     if (row == null) return null;
     final categoryNames = await _categoryNameById();
     final optionsMap = await _optionsByProductIds([row.id]);
+    final variantsMap = await _variantsByProductIds([row.id]);
+    final wholesalesMap = await _wholesalesByProductIds([row.id]);
     return _toDomain(
       row,
       categoryNames: categoryNames,
       optionsMap: optionsMap,
+      variantsMap: variantsMap,
+      wholesalesMap: wholesalesMap,
     );
   }
 
@@ -186,10 +253,14 @@ class ProductRepository {
     if (row == null) return null;
     final categoryNames = await _categoryNameById();
     final optionsMap = await _optionsByProductIds([row.id]);
+    final variantsMap = await _variantsByProductIds([row.id]);
+    final wholesalesMap = await _wholesalesByProductIds([row.id]);
     return _toDomain(
       row,
       categoryNames: categoryNames,
       optionsMap: optionsMap,
+      variantsMap: variantsMap,
+      wholesalesMap: wholesalesMap,
     );
   }
 
@@ -202,10 +273,14 @@ class ProductRepository {
     if (row == null) return null;
     final categoryNames = await _categoryNameById();
     final optionsMap = await _optionsByProductIds([row.id]);
+    final variantsMap = await _variantsByProductIds([row.id]);
+    final wholesalesMap = await _wholesalesByProductIds([row.id]);
     return _toDomain(
       row,
       categoryNames: categoryNames,
       optionsMap: optionsMap,
+      variantsMap: variantsMap,
+      wholesalesMap: wholesalesMap,
     );
   }
 
@@ -339,6 +414,69 @@ class ProductRepository {
                 name: opt.name.trim(),
                 salesPrice: Value(opt.extraPrice.toDouble()),
                 productCost: Value(opt.costPrice.toDouble()),
+                updatedAt: ts,
+                deletedAt: const Value(null),
+              ),
+            );
+      }
+
+      // Sync variants before wholesales to satisfy FK constraints.
+      await (db.update(db.productWholesales)
+            ..where((t) => t.productId.equals(product.id)))
+          .write(
+        ProductWholesalesCompanion(
+          deletedAt: Value(ts),
+          updatedAt: Value(ts),
+        ),
+      );
+      await (db.update(db.productVariants)
+            ..where((t) => t.parentProductId.equals(product.id)))
+          .write(
+        ProductVariantsCompanion(
+          deletedAt: Value(ts),
+          updatedAt: Value(ts),
+        ),
+      );
+      for (final variant in product.variants) {
+        final vSku = variant.sku.trim().isEmpty ? null : variant.sku.trim();
+        final vBarcode =
+            variant.barcode.trim().isEmpty ? null : variant.barcode.trim();
+        final vUnit = variant.unit.trim().isEmpty ? 'pcs' : variant.unit.trim();
+        await _ensureUnit(
+          vUnit,
+          existingUnitLowerNames: unitLower,
+          ts: ts,
+          autoCreate: autoCreateCategoryAndUnit,
+        );
+        await db.into(db.productVariants).insertOnConflictUpdate(
+              ProductVariantsCompanion.insert(
+                id: variant.id,
+                parentProductId: product.id,
+                parentSku: Value(skuVal),
+                name: variant.name.trim(),
+                sku: Value(vSku),
+                barcode: Value(vBarcode),
+                salesPrice: Value(variant.price.toDouble()),
+                productCost: Value(variant.costPrice.toDouble()),
+                stock: Value(variant.stock),
+                warningLimit: Value(variant.warningLimit.toDouble()),
+                unit: Value(vUnit),
+                unlimited: Value(!variant.trackStock),
+                imageKey: Value(variant.imageKey),
+                updatedAt: ts,
+                deletedAt: const Value(null),
+              ),
+            );
+      }
+      for (final tier in product.wholesales) {
+        await db.into(db.productWholesales).insertOnConflictUpdate(
+              ProductWholesalesCompanion.insert(
+                id: tier.id,
+                productId: Value(product.id),
+                variantId: Value(tier.variantId),
+                parentSku: Value(skuVal),
+                minimumQty: tier.minimumQty,
+                salesPrice: tier.price.toDouble(),
                 updatedAt: ts,
                 deletedAt: const Value(null),
               ),
@@ -512,19 +650,34 @@ class ProductRepository {
   }) async {
     final ts = nowMs();
     await db.transaction(() async {
-      final row = await (db.select(db.products)
-            ..where((t) => t.id.equals(productId)))
-          .getSingleOrNull();
-      if (row == null) return;
+      if (variantId != null) {
+        final vRow = await (db.select(db.productVariants)
+              ..where((t) => t.id.equals(variantId)))
+            .getSingleOrNull();
+        if (vRow == null) return;
+        await (db.update(db.productVariants)
+              ..where((t) => t.id.equals(variantId)))
+            .write(
+          ProductVariantsCompanion(
+            stock: Value(vRow.stock + delta),
+            updatedAt: Value(ts),
+          ),
+        );
+      } else {
+        final row = await (db.select(db.products)
+              ..where((t) => t.id.equals(productId)))
+            .getSingleOrNull();
+        if (row == null) return;
 
-      final nextStock = row.stock + delta;
-      await (db.update(db.products)..where((t) => t.id.equals(productId)))
-          .write(
-        ProductsCompanion(
-          stock: Value(nextStock),
-          updatedAt: Value(ts),
-        ),
-      );
+        final nextStock = row.stock + delta;
+        await (db.update(db.products)..where((t) => t.id.equals(productId)))
+            .write(
+          ProductsCompanion(
+            stock: Value(nextStock),
+            updatedAt: Value(ts),
+          ),
+        );
+      }
 
       final movementId = newId();
       await db.into(db.stockMovements).insert(
@@ -564,17 +717,29 @@ class ProductRepository {
   Future<void> setStock({
     required String productId,
     required double newStock,
+    String? variantId,
     String note = 'Penyesuaian manual',
     bool recordOutbox = true,
   }) async {
-    final row = await (db.select(db.products)
-          ..where((t) => t.id.equals(productId)))
-        .getSingleOrNull();
-    if (row == null) return;
-    final delta = newStock - row.stock;
+    final double currentStock;
+    if (variantId != null) {
+      final vRow = await (db.select(db.productVariants)
+            ..where((t) => t.id.equals(variantId)))
+          .getSingleOrNull();
+      if (vRow == null) return;
+      currentStock = vRow.stock;
+    } else {
+      final row = await (db.select(db.products)
+            ..where((t) => t.id.equals(productId)))
+          .getSingleOrNull();
+      if (row == null) return;
+      currentStock = row.stock;
+    }
+    final delta = newStock - currentStock;
     if (delta == 0) return;
     await adjustStock(
       productId: productId,
+      variantId: variantId,
       delta: delta,
       reason: 'MANUAL_ADJUST',
       note: note,

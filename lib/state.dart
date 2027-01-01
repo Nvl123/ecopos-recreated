@@ -256,6 +256,16 @@ class EcoState extends ChangeNotifier {
   List<String> get availableUnits =>
       _units.map((u) => u.name).toList(growable: false);
 
+  bool isFractionUnit(String unitName) {
+    final target = unitName.trim().toLowerCase();
+    for (final unit in _units) {
+      if (unit.name.trim().toLowerCase() == target) {
+        return unit.isFraction;
+      }
+    }
+    return false;
+  }
+
   void addUnit(String name, {required bool isFraction}) {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return;
@@ -343,26 +353,50 @@ class EcoState extends ChangeNotifier {
     }
   }
 
-  void updateProductStock(String id, int stock) {
+  void updateProductStock(String id, num stock, {String? variantId}) {
+    final nextStock = stock.toDouble();
     final index = _products.indexWhere((item) => item.id == id);
     if (index == -1) return;
-    _products[index] = _products[index].copyWith(stock: stock);
+    final product = _products[index];
+    if (variantId != null) {
+      final variants = product.variants
+          .map(
+            (v) => v.id == variantId ? v.copyWith(stock: nextStock) : v,
+          )
+          .toList(growable: false);
+      _products[index] = product.copyWith(variants: variants);
+    } else {
+      _products[index] = product.copyWith(stock: nextStock);
+    }
     notifyListeners();
     _enqueueWrite(
       (repos) => repos.products.setStock(
         productId: id,
-        newStock: stock.toDouble(),
+        variantId: variantId,
+        newStock: nextStock,
         note: 'Penyesuaian manual dari Mode Stok',
       ),
     );
   }
 
-  /// Mengubah stok produk ber-trackStock di memori sebesar [delta].
-  /// Produk unlimited (`trackStock == false`) tidak terpengaruh.
-  void _applyLocalStockDelta(String productId, int delta) {
+  /// Mengubah stok produk (atau varian) ber-trackStock di memori sebesar [delta].
+  /// Produk/varian unlimited (`trackStock == false`) tidak terpengaruh.
+  void _applyLocalStockDelta(
+    String productId,
+    double delta, {
+    String? variantId,
+  }) {
     final index = _products.indexWhere((item) => item.id == productId);
     if (index == -1) return;
     final product = _products[index];
+    if (variantId != null) {
+      final variants = product.variants.map((v) {
+        if (v.id != variantId || !v.trackStock) return v;
+        return v.copyWith(stock: v.stock + delta);
+      }).toList(growable: false);
+      _products[index] = product.copyWith(variants: variants);
+      return;
+    }
     if (!product.trackStock) return;
     _products[index] = product.copyWith(stock: product.stock + delta);
   }
@@ -391,15 +425,18 @@ class EcoState extends ChangeNotifier {
 
   bool get hasCartItems => _cart.isNotEmpty;
 
-  int get cartCount => _cart.fold<int>(0, (sum, item) => sum + item.qty);
+  double get cartCount => _cart.fold<double>(0, (sum, item) => sum + item.qty);
 
   int get cartTotal => _cart.fold<int>(0, (sum, item) => sum + item.subtotal);
 
-  int cartQtyFor(String productId) {
+  double cartQtyFor(String productId, {String? variantId}) {
+    var total = 0.0;
     for (final item in _cart) {
-      if (item.product.id == productId) return item.qty;
+      if (item.product.id != productId) continue;
+      if (variantId != null && item.variant?.id != variantId) continue;
+      total += item.qty;
     }
-    return 0;
+    return total;
   }
 
   void _persistCurrentCart() {
@@ -425,25 +462,34 @@ class EcoState extends ChangeNotifier {
     );
   }
 
-  void addToCart(Product product) {
+  void addToCart(Product product, {ProductVariant? variant, num qty = 1}) {
+    final delta = qty.toDouble();
+    if (delta <= 0) return;
     for (final item in _cart) {
-      if (item.product.id == product.id) {
-        item.qty++;
+      if (item.product.id == product.id && item.variant?.id == variant?.id) {
+        item.qty += delta;
         notifyListeners();
         _persistCurrentCart();
         return;
       }
     }
-    _cart.add(CartItem(product: product));
+    _cart.add(CartItem(product: product, variant: variant, qty: delta));
     notifyListeners();
     _persistCurrentCart();
   }
 
-  void decrementFromCart(String productId) {
-    final index = _cart.indexWhere((item) => item.product.id == productId);
+  void decrementFromCart(
+    String productId, {
+    String? variantId,
+    num step = 1,
+  }) {
+    final index = _cart.indexWhere(
+      (item) => item.product.id == productId && item.variant?.id == variantId,
+    );
     if (index == -1) return;
-    if (_cart[index].qty > 1) {
-      _cart[index].qty--;
+    final nextQty = _cart[index].qty - step.toDouble();
+    if (nextQty > 1e-9) {
+      _cart[index].qty = nextQty;
     } else {
       _cart.removeAt(index);
       if (_cart.isEmpty) {
@@ -455,24 +501,29 @@ class EcoState extends ChangeNotifier {
     _persistCurrentCart();
   }
 
-  void setCartQty(String productId, int qty) {
-    final index = _cart.indexWhere((item) => item.product.id == productId);
+  void setCartQty(String productId, num qty, {String? variantId}) {
+    final index = _cart.indexWhere(
+      (item) => item.product.id == productId && item.variant?.id == variantId,
+    );
     if (index == -1) return;
-    if (qty <= 0) {
+    final nextQty = qty.toDouble();
+    if (nextQty <= 1e-9) {
       _cart.removeAt(index);
       if (_cart.isEmpty) {
         _cartNote = '';
         _cartCustomer = 'Tidak ada';
       }
     } else {
-      _cart[index].qty = qty;
+      _cart[index].qty = nextQty;
     }
     notifyListeners();
     _persistCurrentCart();
   }
 
-  void removeFromCart(String productId) {
-    _cart.removeWhere((item) => item.product.id == productId);
+  void removeFromCart(String productId, {String? variantId}) {
+    _cart.removeWhere(
+      (item) => item.product.id == productId && item.variant?.id == variantId,
+    );
     if (_cart.isEmpty) {
       _cartNote = '';
       _cartCustomer = 'Tidak ada';
@@ -745,10 +796,7 @@ class EcoState extends ChangeNotifier {
     final cartItems = _cart.map((item) => item.copy()).toList(growable: false);
     final computedCost =
         pricing?.totalCost ??
-        cartItems.fold<int>(
-          0,
-          (sum, item) => sum + (item.product.costPrice * item.qty),
-        );
+        cartItems.fold<int>(0, (sum, item) => sum + item.totalCost);
     final computedTotal =
         pricing?.grandTotal ??
         cartItems.fold<int>(0, (sum, item) => sum + item.subtotal);
@@ -782,7 +830,11 @@ class EcoState extends ChangeNotifier {
     // Potong stok lokal untuk produk ber-trackStock; ledger SQLite (SALE)
     // dicatat oleh TransactionRepository.create(adjustStock: true).
     for (final item in cartItems) {
-      _applyLocalStockDelta(item.product.id, -item.qty);
+      _applyLocalStockDelta(
+        item.product.id,
+        -item.qty,
+        variantId: item.variant?.id,
+      );
     }
     if (paid > 0) {
       _paymentsByTransaction[record.id] = [
@@ -892,7 +944,11 @@ class EcoState extends ChangeNotifier {
     final shouldRestock = cancelFillsNote;
     if (shouldRestock) {
       for (final item in trx.items) {
-        _applyLocalStockDelta(item.product.id, item.qty);
+        _applyLocalStockDelta(
+          item.product.id,
+          item.qty,
+          variantId: item.variant?.id,
+        );
       }
     }
     notifyListeners();

@@ -34,6 +34,8 @@ class _EditProductScreenState extends State<EditProductScreen> {
   late bool _wholesaleEnabled;
   late bool _trackStock;
   late List<ProductOption> _options;
+  late List<ProductVariant> _variants;
+  late List<ProductWholesale> _wholesales;
 
   bool get _isEdit => widget.product != null;
 
@@ -51,7 +53,7 @@ class _EditProductScreenState extends State<EditProductScreen> {
       text: formatNumber(p?.costPrice ?? 0),
     );
     _stockController = TextEditingController(
-      text: (p?.stock ?? 0).toString(),
+      text: formatQty(p?.stock ?? 0),
     );
     _category = p?.category ?? 'Tanpa Kategori';
     _unit = p?.unit ?? 'pcs';
@@ -60,6 +62,8 @@ class _EditProductScreenState extends State<EditProductScreen> {
     _wholesaleEnabled = p?.wholesaleEnabled ?? false;
     _trackStock = p?.trackStock ?? false;
     _options = List<ProductOption>.from(p?.options ?? const []);
+    _variants = List<ProductVariant>.from(p?.variants ?? const []);
+    _wholesales = List<ProductWholesale>.from(p?.wholesales ?? const []);
     _nameController.addListener(() {
       if (mounted) setState(() {});
     });
@@ -300,6 +304,40 @@ class _EditProductScreenState extends State<EditProductScreen> {
     }
   }
 
+  Future<void> _editVariant([ProductVariant? existing]) async {
+    final units = EcoScope.read(context).availableUnits;
+    final variant = await showDialog<ProductVariant>(
+      context: context,
+      builder: (_) => _VariantDialog(
+        existing: existing,
+        defaultUnit: _unit,
+        units: units,
+      ),
+    );
+    if (variant == null || !mounted) return;
+    setState(() {
+      if (existing == null) {
+        _variants.add(variant);
+      } else {
+        final idx = _variants.indexWhere((v) => v.id == existing.id);
+        if (idx != -1) _variants[idx] = variant;
+      }
+    });
+  }
+
+  Future<void> _addWholesale() async {
+    final tier = await showDialog<ProductWholesale>(
+      context: context,
+      builder: (_) => _WholesaleDialog(unit: _unit),
+    );
+    if (tier == null || !mounted) return;
+    setState(() {
+      _wholesales
+        ..add(tier)
+        ..sort((a, b) => a.minimumQty.compareTo(b.minimumQty));
+    });
+  }
+
   void _save() {
     final name = _nameController.text.trim();
     if (name.isEmpty) {
@@ -311,7 +349,7 @@ class _EditProductScreenState extends State<EditProductScreen> {
     final state = EcoScope.read(context);
     final price = parseFormattedInt(_priceController.text);
     final costPrice = parseFormattedInt(_costController.text);
-    final parsedStock = int.tryParse(_stockController.text.trim()) ?? 0;
+    final parsedStock = parseFlexibleDouble(_stockController.text);
 
     final saved = Product(
       id: widget.product?.id ?? 'p-${DateTime.now().microsecondsSinceEpoch}',
@@ -321,13 +359,17 @@ class _EditProductScreenState extends State<EditProductScreen> {
       price: price,
       unit: _unit,
       stock: parsedStock,
+      warningLimit: widget.product?.warningLimit ?? 0,
       costPrice: costPrice,
       barcode: _barcodeController.text.trim(),
       isFeatured: _isFeatured,
       hasVariants: _hasVariants,
       wholesaleEnabled: _wholesaleEnabled,
       trackStock: _trackStock,
+      imageKey: widget.product?.imageKey,
       options: List<ProductOption>.unmodifiable(_options),
+      variants: List<ProductVariant>.unmodifiable(_variants),
+      wholesales: List<ProductWholesale>.unmodifiable(_wholesales),
     );
 
     if (_isEdit) {
@@ -469,6 +511,94 @@ class _EditProductScreenState extends State<EditProductScreen> {
             value: _hasVariants,
             onChanged: (v) => setState(() => _hasVariants = v),
           ),
+          if (_hasVariants) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: EcoColors.bg,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: EcoColors.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        'Daftar Varian (${_variants.length})',
+                        style: ecoText(
+                          size: 13.5,
+                          weight: FontWeight.w700,
+                          color: const Color(0xFF555555),
+                        ),
+                      ),
+                      const Spacer(),
+                      TextButton.icon(
+                        onPressed: () => _editVariant(),
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        label: const Text('Tambah Varian'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: EcoColors.greenDeep,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          minimumSize: const Size(0, 32),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_variants.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Text(
+                        'Belum ada varian. Contoh: Kecil, Besar, Pedas.',
+                        style: ecoText(size: 12.5, color: EcoColors.textSoft),
+                      ),
+                    )
+                  else
+                    for (final v in _variants)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Material(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(8),
+                          child: ListTile(
+                            dense: true,
+                            onTap: () => _editVariant(v),
+                            title: Text(
+                              v.name,
+                              style: ecoText(
+                                size: 13.5,
+                                weight: FontWeight.w700,
+                                color: EcoColors.textDark,
+                              ),
+                            ),
+                            subtitle: Text(
+                              '${formatRupiah(v.price)} · ${v.stockLabel}',
+                              style: ecoText(
+                                size: 12,
+                                color: EcoColors.textSoft,
+                              ),
+                            ),
+                            trailing: IconButton(
+                              icon: const Icon(
+                                Icons.delete_outline_rounded,
+                                size: 20,
+                                color: Color(0xFFB33F3F),
+                              ),
+                              tooltip: 'Hapus varian',
+                              onPressed: () => setState(
+                                () => _variants.removeWhere(
+                                  (item) => item.id == v.id,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 16),
           Row(
             children: [
@@ -741,6 +871,94 @@ class _EditProductScreenState extends State<EditProductScreen> {
             value: _wholesaleEnabled,
             onChanged: (v) => setState(() => _wholesaleEnabled = v),
           ),
+          if (_wholesaleEnabled) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: EcoColors.bg,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: EcoColors.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        'Tier Harga Grosir (${_wholesales.length})',
+                        style: ecoText(
+                          size: 13.5,
+                          weight: FontWeight.w700,
+                          color: const Color(0xFF555555),
+                        ),
+                      ),
+                      const Spacer(),
+                      TextButton.icon(
+                        onPressed: _addWholesale,
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        label: const Text('Tambah Tier'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: EcoColors.greenDeep,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          minimumSize: const Size(0, 32),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_wholesales.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Text(
+                        'Contoh: min. 5 $_unit → harga satuan lebih murah.',
+                        style: ecoText(size: 12.5, color: EcoColors.textSoft),
+                      ),
+                    )
+                  else
+                    for (final tier in _wholesales)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Material(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(8),
+                          child: ListTile(
+                            dense: true,
+                            title: Text(
+                              'Min. ${formatQty(tier.minimumQty)} $_unit',
+                              style: ecoText(
+                                size: 13.5,
+                                weight: FontWeight.w700,
+                                color: EcoColors.textDark,
+                              ),
+                            ),
+                            subtitle: Text(
+                              '${formatRupiah(tier.price)} / $_unit',
+                              style: ecoText(
+                                size: 12,
+                                color: EcoColors.cyan,
+                                weight: FontWeight.w700,
+                              ),
+                            ),
+                            trailing: IconButton(
+                              icon: const Icon(
+                                Icons.delete_outline_rounded,
+                                size: 20,
+                                color: Color(0xFFB33F3F),
+                              ),
+                              tooltip: 'Hapus tier grosir',
+                              onPressed: () => setState(
+                                () => _wholesales.removeWhere(
+                                  (item) => item.id == tier.id,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 6),
           EcoLabeledSwitchRow(
             label: 'Aktifkan perhitungan stok',
@@ -756,9 +974,10 @@ class _EditProductScreenState extends State<EditProductScreen> {
                 controller: _stockController,
                 keyboardType: const TextInputType.numberWithOptions(
                   signed: true,
+                  decimal: true,
                 ),
                 inputFormatters: [
-                  FilteringTextInputFormatter.allow(RegExp(r'-?[0-9]*')),
+                  FilteringTextInputFormatter.allow(RegExp(r'-?[0-9.,]*')),
                 ],
                 style: ecoText(size: 16, color: const Color(0xFF555555)),
                 cursorColor: EcoColors.greenDeep,
@@ -993,6 +1212,304 @@ class _CategoryPickTile extends StatelessWidget {
           ? const Icon(Icons.check_rounded, color: EcoColors.greenDeep)
           : null,
       onTap: onTap,
+    );
+  }
+}
+
+class _VariantDialog extends StatefulWidget {
+  const _VariantDialog({
+    required this.existing,
+    required this.defaultUnit,
+    required this.units,
+  });
+
+  final ProductVariant? existing;
+  final String defaultUnit;
+  final List<String> units;
+
+  @override
+  State<_VariantDialog> createState() => _VariantDialogState();
+}
+
+class _VariantDialogState extends State<_VariantDialog> {
+  late final TextEditingController _nameController;
+  late final TextEditingController _priceController;
+  late final TextEditingController _costController;
+  late final TextEditingController _skuController;
+  late final TextEditingController _stockController;
+  late String _unit;
+  late bool _trackStock;
+
+  @override
+  void initState() {
+    super.initState();
+    final v = widget.existing;
+    _nameController = TextEditingController(text: v?.name ?? '');
+    _priceController = TextEditingController(
+      text: v != null ? formatNumber(v.price) : '',
+    );
+    _costController = TextEditingController(
+      text: v != null && v.costPrice > 0 ? formatNumber(v.costPrice) : '',
+    );
+    _skuController = TextEditingController(text: v?.sku ?? '');
+    _stockController = TextEditingController(
+      text: v != null ? formatQty(v.stock) : '0',
+    );
+    _unit = v?.unit ?? widget.defaultUnit;
+    _trackStock = v?.trackStock ?? false;
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _priceController.dispose();
+    _costController.dispose();
+    _skuController.dispose();
+    _stockController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final unitOptions =
+        widget.units.contains(_unit) ? widget.units : [...widget.units, _unit];
+    return AlertDialog(
+      title: Text(widget.existing == null ? 'Tambah Varian' : 'Ubah Varian'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              key: const ValueKey('variant-name-field'),
+              controller: _nameController,
+              autofocus: true,
+              decoration: InputDecoration(
+                labelText: 'Nama varian',
+                hintText: 'Contoh: Besar',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              key: const ValueKey('variant-price-field'),
+              controller: _priceController,
+              keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+              ],
+              decoration: InputDecoration(
+                labelText: 'Harga jual',
+                prefixText: 'Rp ',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              key: const ValueKey('variant-cost-field'),
+              controller: _costController,
+              keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+              ],
+              decoration: InputDecoration(
+                labelText: 'Harga modal (opsional)',
+                prefixText: 'Rp ',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _skuController,
+              textCapitalization: TextCapitalization.characters,
+              decoration: InputDecoration(
+                labelText: 'SKU (opsional)',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              initialValue: _unit,
+              decoration: InputDecoration(
+                labelText: 'Satuan',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              items: [
+                for (final u in unitOptions)
+                  DropdownMenuItem(value: u, child: Text(u)),
+              ],
+              onChanged: (value) {
+                if (value != null) setState(() => _unit = value);
+              },
+            ),
+            const SizedBox(height: 8),
+            EcoLabeledSwitchRow(
+              label: 'Hitung stok varian',
+              value: _trackStock,
+              onChanged: (v) => setState(() => _trackStock = v),
+            ),
+            if (_trackStock) ...[
+              const SizedBox(height: 8),
+              TextField(
+                key: const ValueKey('variant-stock-field'),
+                controller: _stockController,
+                keyboardType: const TextInputType.numberWithOptions(
+                  signed: true,
+                  decimal: true,
+                ),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp(r'-?[0-9.,]*')),
+                ],
+                decoration: InputDecoration(
+                  labelText: 'Stok varian',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Batal'),
+        ),
+        TextButton(
+          onPressed: () {
+            final name = _nameController.text.trim();
+            if (name.isEmpty) return;
+            Navigator.of(context).pop(
+              ProductVariant(
+                id: widget.existing?.id ??
+                    'var-${DateTime.now().microsecondsSinceEpoch}',
+                name: name,
+                sku: _skuController.text.trim(),
+                barcode: widget.existing?.barcode ?? '',
+                price: parseFormattedInt(_priceController.text),
+                costPrice: parseFormattedInt(_costController.text),
+                stock: parseFlexibleDouble(_stockController.text),
+                warningLimit: widget.existing?.warningLimit ?? 0,
+                unit: _unit,
+                trackStock: _trackStock,
+                imageKey: widget.existing?.imageKey,
+              ),
+            );
+          },
+          child: Text(
+            'Simpan',
+            style: ecoText(
+              size: 14.5,
+              weight: FontWeight.w700,
+              color: EcoColors.greenDeep,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _WholesaleDialog extends StatefulWidget {
+  const _WholesaleDialog({required this.unit});
+
+  final String unit;
+
+  @override
+  State<_WholesaleDialog> createState() => _WholesaleDialogState();
+}
+
+class _WholesaleDialogState extends State<_WholesaleDialog> {
+  final TextEditingController _minQtyController = TextEditingController();
+  final TextEditingController _priceController = TextEditingController();
+
+  @override
+  void dispose() {
+    _minQtyController.dispose();
+    _priceController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Tambah Harga Grosir'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            key: const ValueKey('wholesale-minqty-field'),
+            controller: _minQtyController,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
+            ],
+            decoration: InputDecoration(
+              labelText: 'Minimal jumlah (${widget.unit})',
+              hintText: 'Contoh: 5',
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            key: const ValueKey('wholesale-price-field'),
+            controller: _priceController,
+            keyboardType: TextInputType.number,
+            inputFormatters: [
+              FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+            ],
+            decoration: InputDecoration(
+              labelText: 'Harga satuan grosir',
+              prefixText: 'Rp ',
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Batal'),
+        ),
+        TextButton(
+          onPressed: () {
+            final minQty = parseFlexibleDouble(_minQtyController.text);
+            final price = parseFormattedInt(_priceController.text);
+            if (minQty <= 0 || price <= 0) return;
+            Navigator.of(context).pop(
+              ProductWholesale(
+                id: 'ws-${DateTime.now().microsecondsSinceEpoch}',
+                minimumQty: minQty,
+                price: price,
+              ),
+            );
+          },
+          child: Text(
+            'Simpan',
+            style: ecoText(
+              size: 14.5,
+              weight: FontWeight.w700,
+              color: EcoColors.greenDeep,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

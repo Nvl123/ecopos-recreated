@@ -758,7 +758,7 @@ class _ProdukTab extends StatelessWidget {
             Row(
               children: [
                 Text(
-                  '${trx.totalQty} item',
+                  '${formatQty(trx.totalQty)} item',
                   style: ecoText(
                     size: 13.5,
                     weight: FontWeight.w700,
@@ -832,7 +832,7 @@ class _DetailItemRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                item.product.name,
+                item.displayName,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: ecoText(
@@ -844,7 +844,7 @@ class _DetailItemRow extends StatelessWidget {
               ),
               const SizedBox(height: 3),
               Text(
-                '${item.product.category} \u00B7 ${formatRupiah(item.product.price)}',
+                '${item.product.category} \u00B7 ${formatRupiah(item.unitPrice)}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: ecoText(

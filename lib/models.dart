@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
-// Domain models used by the UI demo.
+import 'utils/format.dart';
+
+// Domain models used by the UI and local SQLite repositories.
 
 class CategoryItem {
   const CategoryItem({
@@ -72,6 +74,93 @@ class ProductOption {
   final int costPrice;
 }
 
+class ProductVariant {
+  const ProductVariant({
+    required this.id,
+    required this.name,
+    this.sku = '',
+    this.barcode = '',
+    required this.price,
+    this.costPrice = 0,
+    this.stock = 0,
+    this.warningLimit = 0,
+    this.unit = 'pcs',
+    this.trackStock = false,
+    this.imageKey,
+  });
+
+  final String id;
+  final String name;
+  final String sku;
+  final String barcode;
+  final int price;
+  final int costPrice;
+  final double stock;
+  final int warningLimit;
+  final String unit;
+  final bool trackStock;
+  final String? imageKey;
+
+  String get stockLabel =>
+      trackStock ? '${formatQty(stock)} $unit' : 'Selalu Tersedia';
+
+  ProductVariant copyWith({
+    String? id,
+    String? name,
+    String? sku,
+    String? barcode,
+    int? price,
+    int? costPrice,
+    double? stock,
+    int? warningLimit,
+    String? unit,
+    bool? trackStock,
+    String? imageKey,
+  }) {
+    return ProductVariant(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      sku: sku ?? this.sku,
+      barcode: barcode ?? this.barcode,
+      price: price ?? this.price,
+      costPrice: costPrice ?? this.costPrice,
+      stock: stock ?? this.stock,
+      warningLimit: warningLimit ?? this.warningLimit,
+      unit: unit ?? this.unit,
+      trackStock: trackStock ?? this.trackStock,
+      imageKey: imageKey ?? this.imageKey,
+    );
+  }
+}
+
+class ProductWholesale {
+  const ProductWholesale({
+    required this.id,
+    required this.minimumQty,
+    required this.price,
+    this.variantId,
+  });
+
+  final String id;
+  final double minimumQty;
+  final int price;
+  final String? variantId;
+
+  ProductWholesale copyWith({
+    String? id,
+    double? minimumQty,
+    int? price,
+    String? variantId,
+  }) {
+    return ProductWholesale(
+      id: id ?? this.id,
+      minimumQty: minimumQty ?? this.minimumQty,
+      price: price ?? this.price,
+      variantId: variantId ?? this.variantId,
+    );
+  }
+}
+
 class Product {
   const Product({
     required this.id,
@@ -90,6 +179,8 @@ class Product {
     this.trackStock = false,
     this.imageKey,
     this.options = const [],
+    this.variants = const [],
+    this.wholesales = const [],
   });
 
   final String id;
@@ -98,7 +189,7 @@ class Product {
   final String category;
   final int price;
   final String unit;
-  final int stock;
+  final double stock;
   final int warningLimit;
   final int costPrice;
   final String barcode;
@@ -108,6 +199,8 @@ class Product {
   final bool trackStock;
   final String? imageKey;
   final List<ProductOption> options;
+  final List<ProductVariant> variants;
+  final List<ProductWholesale> wholesales;
 
   String get initials {
     final trimmed = name.trim();
@@ -119,7 +212,49 @@ class Product {
     return firstWord.toUpperCase();
   }
 
-  String get stockLabel => trackStock ? '$stock $unit' : 'Selalu Tersedia';
+  String get stockLabel =>
+      trackStock ? '${formatQty(stock)} $unit' : 'Selalu Tersedia';
+
+  /// Returns the effective unit price taking variants and wholesale tiers
+  /// into account. Variant-specific tiers take priority over product tiers.
+  int effectiveUnitPrice({required double qty, ProductVariant? variant}) {
+    final basePrice = variant?.price ?? price;
+    if (!wholesaleEnabled || wholesales.isEmpty) return basePrice;
+
+    ProductWholesale? bestVariantTier;
+    ProductWholesale? bestProductTier;
+    for (final tier in wholesales) {
+      if (qty + 1e-9 < tier.minimumQty) continue;
+      if (variant != null && tier.variantId == variant.id) {
+        if (bestVariantTier == null ||
+            tier.minimumQty > bestVariantTier.minimumQty) {
+          bestVariantTier = tier;
+        }
+      } else if (tier.variantId == null) {
+        if (bestProductTier == null ||
+            tier.minimumQty > bestProductTier.minimumQty) {
+          bestProductTier = tier;
+        }
+      }
+    }
+    return bestVariantTier?.price ?? bestProductTier?.price ?? basePrice;
+  }
+
+  String priceRangeLabel({bool useDecimal = false}) {
+    if (!hasVariants || variants.isEmpty) {
+      return formatRupiah(price, useDecimal: useDecimal);
+    }
+    var minPrice = variants.first.price;
+    var maxPrice = variants.first.price;
+    for (final v in variants.skip(1)) {
+      if (v.price < minPrice) minPrice = v.price;
+      if (v.price > maxPrice) maxPrice = v.price;
+    }
+    if (minPrice == maxPrice) {
+      return formatRupiah(minPrice, useDecimal: useDecimal);
+    }
+    return '${formatRupiah(minPrice, useDecimal: useDecimal)} - ${formatRupiah(maxPrice, useDecimal: useDecimal)}';
+  }
 
   Product copyWith({
     String? id,
@@ -128,7 +263,7 @@ class Product {
     String? category,
     int? price,
     String? unit,
-    int? stock,
+    double? stock,
     int? warningLimit,
     int? costPrice,
     String? barcode,
@@ -138,6 +273,8 @@ class Product {
     bool? trackStock,
     String? imageKey,
     List<ProductOption>? options,
+    List<ProductVariant>? variants,
+    List<ProductWholesale>? wholesales,
   }) {
     return Product(
       id: id ?? this.id,
@@ -156,21 +293,44 @@ class Product {
       trackStock: trackStock ?? this.trackStock,
       imageKey: imageKey ?? this.imageKey,
       options: options ?? this.options,
+      variants: variants ?? this.variants,
+      wholesales: wholesales ?? this.wholesales,
     );
   }
 }
 
 class CartItem {
-  CartItem({required this.product, this.qty = 1});
+  CartItem({required this.product, this.variant, num qty = 1})
+    : qty = qty.toDouble();
 
   final Product product;
-  int qty;
+  final ProductVariant? variant;
+  double qty;
 
-  int get subtotal => product.price * qty;
+  String get lineKey =>
+      variant == null ? product.id : '${product.id}::${variant!.id}';
 
-  String get qtyLabel => '$qty ${product.unit}';
+  String get displayName =>
+      variant == null ? product.name : '${product.name} - ${variant!.name}';
 
-  CartItem copy() => CartItem(product: product, qty: qty);
+  String get unitName => variant?.unit ?? product.unit;
+
+  int get baseUnitPrice => variant?.price ?? product.price;
+
+  int get unitPrice =>
+      product.effectiveUnitPrice(qty: qty, variant: variant);
+
+  bool get isWholesaleApplied => unitPrice != baseUnitPrice;
+
+  int get unitCostPrice => variant?.costPrice ?? product.costPrice;
+
+  int get subtotal => (unitPrice * qty).round();
+
+  int get totalCost => (unitCostPrice * qty).round();
+
+  String get qtyLabel => '${formatQty(qty)} $unitName';
+
+  CartItem copy() => CartItem(product: product, variant: variant, qty: qty);
 }
 
 class TransactionRecord {
@@ -251,15 +411,12 @@ class TransactionRecord {
   int get cost => isExpense
       ? 0
       : (totalCostAmount ??
-            items.fold<int>(
-              0,
-              (sum, item) => sum + (item.product.costPrice * item.qty),
-            ));
+            items.fold<int>(0, (sum, item) => sum + item.totalCost));
   int get revenue =>
       isExpense ? 0 : (countTaxAsIncome ? total : (total - taxAmount));
   int get profit => isExpense ? -total : (revenue - cost);
   int get change => paid > total ? paid - total : 0;
-  int get totalQty => items.fold<int>(0, (sum, item) => sum + item.qty);
+  double get totalQty => items.fold<double>(0, (sum, item) => sum + item.qty);
   bool get isCancelled => status == 'DIBATALKAN';
   bool get isPaidOff => paid >= total;
   bool get isUnpaid => !isCancelled && !isPaidOff;
@@ -420,6 +577,6 @@ class ActiveCartRecord {
   final bool isDraft;
   final DateTime updatedAt;
 
-  int get itemCount => items.fold<int>(0, (sum, item) => sum + item.qty);
+  double get itemCount => items.fold<double>(0, (sum, item) => sum + item.qty);
   int get total => items.fold<int>(0, (sum, item) => sum + item.subtotal);
 }
