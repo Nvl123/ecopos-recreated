@@ -28,7 +28,7 @@ Panduan teknis dan papan checkpoint bertahap untuk membangun backend **multi-per
 | --- | --- | --- | --- | --- |
 | **Fase 0** | Rekreasi UI Flutter (30 Layar) | Selesai | **100%** | — |
 | **Fase 1** | Database Lokal & Repository Layer (Offline-First) | Selesai | **100%** (6/6) | Fase 0 |
-| **Fase 2** | Logika Bisnis Kasir Lengkap (Core POS Engine) | Belum mulai | **0%** | Fase 1 |
+| **Fase 2** | Logika Bisnis Kasir Lengkap (Core POS Engine) | Sedang berjalan | **14%** (1/7) | Fase 1 |
 | **Fase 3** | Backend Pusat Cloudflare (Workers + D1 + R2) & Multi-Device Sync | Belum mulai | **0%** | Fase 1, Fase 2 |
 | **Fase 4** | Impor & Ekspor Excel (XLSX) | Belum mulai | **0%** | Fase 2 |
 | **Fase 5** | Integrasi Hardware & Fitur Native Android | Belum mulai | **0%** | Fase 2, Fase 3 |
@@ -157,7 +157,7 @@ Acuan riil dari dataset `ecopos-database`: **`ecopos_products.csv`** (**5.193 ba
 ---
 
 ### Fase 2 — Logika Bisnis Kasir Lengkap (Core POS Engine)
-- [ ] **2.1** Form **Pengeluaran** & **Pendapatan** manual dari Beranda (tersimpan di `transactions`, muncul di tab **Hari Ini** sesuai filter `Tipe`, dan masuk ke perhitungan **Laporan**).
+- [x] **2.1** Form **Pengeluaran** & **Pendapatan** manual dari Beranda (tersimpan di `transactions`, muncul di tab **Hari Ini** sesuai filter `Tipe`, dan masuk ke perhitungan **Laporan**).
 - [ ] **2.2** Mesin kalkulasi Checkout nyata (`lib/domain/pricing_calculator.dart`):
   - Diskon Tetap & Persen (seluruh keranjang maupun per produk terpilih via `discount_products`).
   - Biaya Pengiriman & Biaya Layanan (%).
@@ -272,3 +272,4 @@ Acuan riil dari dataset `ecopos-database`: **`ecopos_products.csv`** (**5.193 ba
 | 2026-12-30 | `7842b15` | Fase 1.4 | Migrasi `EcoState` & `main.dart` ke `EcoRepositories` (antrean tulis FIFO + reload SQLite), sinkronisasi `UnitsScreen`, judul dinamis `Produk (N)` + `warningLimit`, serta 2 test baru persistensi & widget SQLite (`20/20` test lulus) |
 | 2027-01-01 | - | Fase 1.5 | Persistensi keranjang aktif & draft transaksi ke `active_carts` (`saveCartAsDraft`, `loadDraftToCart`, `deleteDraftCart`), wiring ikon `save` di `AddTransactionScreen`/`CheckoutScreen`, kartu draft di `HomeScreen`, dan 2 test baru (`22/22` test lulus) |
 | 2027-01-01 | - | Fase 1.6 | 20 unit test CRUD menyeluruh untuk 9 repository (`Category`, `Unit`, `PaymentMethod`, `Product`, `Customer`, `Discount`, `Transaction`, `Settings`, `Cart`) termasuk soft delete, batch, filter, ledger stok, outbox, dan idempotensi; `flutter analyze` bersih & `42/42` test lulus (termasuk seluruh widget test) |
+| 2027-01-01 | - | Fase 2.1 | Form manual **Pengeluaran** & **Pendapatan** dari Beranda (`ManualTransactionScreen`), persistensi `type`/`total` ke `transactions` via `addManualTransaction`, filter `Tipe` di **Hari Ini**, perhitungan Pendapatan/Pengeluaran/Laba/Unsettled di **Laporan**, serta 3 test baru (`flutter analyze` bersih & `45/45` test lulus) |

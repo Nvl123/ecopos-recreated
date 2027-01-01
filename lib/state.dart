@@ -14,12 +14,10 @@ import 'utils/format.dart';
 /// tests), the state initializes synchronously with in-memory defaults from
 /// [DatabaseSeeder] so existing UI flows keep working unchanged.
 class EcoState extends ChangeNotifier {
-  EcoState({
-    EcoRepositories? repositories,
-    bool closeDatabaseOnDispose = false,
-  })  : _repos = repositories,
-        // ignore: prefer_initializing_formals
-        _closeDatabaseOnDispose = closeDatabaseOnDispose {
+  EcoState({EcoRepositories? repositories, bool closeDatabaseOnDispose = false})
+    : _repos = repositories,
+      // ignore: prefer_initializing_formals
+      _closeDatabaseOnDispose = closeDatabaseOnDispose {
     if (_repos == null) {
       _loadInMemoryDefaults(seedDemoData: true);
       _initialized = true;
@@ -168,7 +166,9 @@ class EcoState extends ChangeNotifier {
     final sortOrder = _categoryItems.length;
     _categoryItems.add(item);
     notifyListeners();
-    _enqueueWrite((repos) => repos.categories.upsert(item, sortOrder: sortOrder));
+    _enqueueWrite(
+      (repos) => repos.categories.upsert(item, sortOrder: sortOrder),
+    );
   }
 
   void updateCategory(String id, String name, Color color) {
@@ -185,7 +185,9 @@ class EcoState extends ChangeNotifier {
       }
     }
     notifyListeners();
-    _enqueueWrite((repos) => repos.categories.upsert(updated, sortOrder: index));
+    _enqueueWrite(
+      (repos) => repos.categories.upsert(updated, sortOrder: index),
+    );
   }
 
   void removeCategory(String id) {
@@ -206,8 +208,7 @@ class EcoState extends ChangeNotifier {
   void reorderCategories(int oldIndex, int newIndex) {
     final item = _categoryItems.removeAt(oldIndex);
     _categoryItems.insert(newIndex, item);
-    final orderedIds =
-        _categoryItems.map((c) => c.id).toList(growable: false);
+    final orderedIds = _categoryItems.map((c) => c.id).toList(growable: false);
     notifyListeners();
     _enqueueWrite((repos) => repos.categories.reorder(orderedIds));
   }
@@ -315,17 +316,15 @@ class EcoState extends ChangeNotifier {
     _products[index] = _products[index].copyWith(stock: stock);
     notifyListeners();
     _enqueueWrite(
-      (repos) => repos.products.setStock(
-        productId: id,
-        newStock: stock.toDouble(),
-      ),
+      (repos) =>
+          repos.products.setStock(productId: id, newStock: stock.toDouble()),
     );
   }
 
   List<String> get categories => [
-        'Semua',
-        ..._categoryItems.map((c) => c.name),
-      ];
+    'Semua',
+    ..._categoryItems.map((c) => c.name),
+  ];
 
   // ---------------------------------------------------------------------------
   // Cart & Drafts
@@ -473,8 +472,8 @@ class EcoState extends ChangeNotifier {
     final resolvedLabel = rawLabel.isNotEmpty
         ? rawLabel
         : (resolvedCustomer != 'Tidak ada'
-            ? resolvedCustomer
-            : 'Draft #${_draftCarts.length + 1}');
+              ? resolvedCustomer
+              : 'Draft #${_draftCarts.length + 1}');
     final snapshot = _cart.map((item) => item.copy()).toList(growable: false);
     final draft = ActiveCartRecord(
       id: newId(),
@@ -530,8 +529,9 @@ class EcoState extends ChangeNotifier {
       ..addAll(draft.items.map((item) => item.copy()));
     _cartNote = draft.note;
     _cartCustomer = draft.customerName;
-    final restoredSnapshot =
-        _cart.map((item) => item.copy()).toList(growable: false);
+    final restoredSnapshot = _cart
+        .map((item) => item.copy())
+        .toList(growable: false);
     final restoredNote = _cartNote;
     final restoredCustomer = _cartCustomer;
     final restoredAt = DateTime.now();
@@ -588,12 +588,12 @@ class EcoState extends ChangeNotifier {
     'RTA',
   ];
 
-  String _nextInvoice(DateTime date, String? manual) {
+  String _nextInvoice(DateTime date, String? manual, {String prefix = 'IN'}) {
     final trimmed = manual?.trim() ?? '';
     if (trimmed.isNotEmpty) return trimmed;
     final suffix = _invoiceSuffixes[_invoiceCounter % _invoiceSuffixes.length];
     _invoiceCounter++;
-    return 'IN/${compactDate(date)}/TXK-$suffix';
+    return '$prefix/${compactDate(date)}/TXK-$suffix';
   }
 
   TransactionRecord addTransaction({
@@ -623,9 +623,52 @@ class EcoState extends ChangeNotifier {
     _cartCustomer = 'Tidak ada';
     notifyListeners();
     _enqueueWrite(
-      (repos) => repos.transactions.create(record, adjustStock: false),
+      (repos) => repos.transactions.create(
+        record,
+        type: record.type,
+        adjustStock: false,
+      ),
     );
     _persistCurrentCart();
+    return record;
+  }
+
+  /// Mencatat pengeluaran (`EXPENSE`) atau pendapatan (`INCOME`) manual tanpa
+  /// daftar produk. Tersimpan ke tabel `transactions` dengan `total = amount`.
+  TransactionRecord addManualTransaction({
+    required String type,
+    required int amount,
+    String note = '',
+    DateTime? createdAt,
+  }) {
+    if (amount <= 0) {
+      throw ArgumentError.value(amount, 'amount', 'Nominal harus lebih dari 0');
+    }
+    final normalizedType = type == 'EXPENSE' ? 'EXPENSE' : 'INCOME';
+    final now = createdAt ?? DateTime.now();
+    final record = TransactionRecord(
+      id: newId(),
+      invoice: _nextInvoice(
+        now,
+        null,
+        prefix: normalizedType == 'EXPENSE' ? 'EX' : 'IN',
+      ),
+      items: const [],
+      paid: amount,
+      method: 'Manual',
+      createdAt: now,
+      note: note.trim(),
+      customer: 'Tidak ada',
+      printNote: false,
+      status: 'LUNAS',
+      type: normalizedType,
+      totalAmount: amount,
+    );
+    _transactions.insert(0, record);
+    notifyListeners();
+    _enqueueWrite(
+      (repos) => repos.transactions.create(record, adjustStock: false),
+    );
     return record;
   }
 
@@ -697,45 +740,45 @@ class EcoState extends ChangeNotifier {
   String invoiceType = 'Bawaan';
 
   Map<String, Object> _settingsSnapshot() => {
-        'currency': currency,
-        'useDecimal': useDecimal,
-        'themeName': themeName,
-        'sortOrder': sortOrder,
-        'scanSound': scanSound,
-        'hideCancelled': hideCancelled,
-        'cancelFillsNote': cancelFillsNote,
-        'autoBackup': autoBackup,
-        'queueEnabled': queueEnabled,
-        'nextQueueNumber': nextQueueNumber,
-        'queueResetSchedule': queueResetSchedule,
-        'queueStartNumber': queueStartNumber,
-        'queueResetTime': queueResetTime,
-        'invoiceType': invoiceType,
-        'shippingFee': shippingFee,
-        'includeShippingInTax': includeShippingInTax,
-        'serviceFeePercent': serviceFeePercent,
-        'includeServiceInTax': includeServiceInTax,
-        'taxPercent': taxPercent,
-        'taxName': taxName,
-        'countTaxAsIncome': countTaxAsIncome,
-        'taxInclusive': taxInclusive,
-        'receiptTextSize': receiptTextSize,
-        'receiptCompactMode': receiptCompactMode,
-        'receiptPrintCustomerName': receiptPrintCustomerName,
-        'receiptPrintCustomerPhone': receiptPrintCustomerPhone,
-        'receiptPrintCustomerAddress': receiptPrintCustomerAddress,
-        'receiptStoreName': receiptStoreName,
-        'receiptStoreAddress1': receiptStoreAddress1,
-        'receiptStoreAddress2': receiptStoreAddress2,
-        'receiptStorePhone': receiptStorePhone,
-        'receiptFooterNote': receiptFooterNote,
-        'receiptFooterAlign': receiptFooterAlign,
-        'receiptInvoiceStyle': receiptInvoiceStyle,
-        'receiptSignature': receiptSignature,
-        'receiptShowPrintDate': receiptShowPrintDate,
-        'receiptShowTotalItems': receiptShowTotalItems,
-        'lastBackup': lastBackup.millisecondsSinceEpoch,
-      };
+    'currency': currency,
+    'useDecimal': useDecimal,
+    'themeName': themeName,
+    'sortOrder': sortOrder,
+    'scanSound': scanSound,
+    'hideCancelled': hideCancelled,
+    'cancelFillsNote': cancelFillsNote,
+    'autoBackup': autoBackup,
+    'queueEnabled': queueEnabled,
+    'nextQueueNumber': nextQueueNumber,
+    'queueResetSchedule': queueResetSchedule,
+    'queueStartNumber': queueStartNumber,
+    'queueResetTime': queueResetTime,
+    'invoiceType': invoiceType,
+    'shippingFee': shippingFee,
+    'includeShippingInTax': includeShippingInTax,
+    'serviceFeePercent': serviceFeePercent,
+    'includeServiceInTax': includeServiceInTax,
+    'taxPercent': taxPercent,
+    'taxName': taxName,
+    'countTaxAsIncome': countTaxAsIncome,
+    'taxInclusive': taxInclusive,
+    'receiptTextSize': receiptTextSize,
+    'receiptCompactMode': receiptCompactMode,
+    'receiptPrintCustomerName': receiptPrintCustomerName,
+    'receiptPrintCustomerPhone': receiptPrintCustomerPhone,
+    'receiptPrintCustomerAddress': receiptPrintCustomerAddress,
+    'receiptStoreName': receiptStoreName,
+    'receiptStoreAddress1': receiptStoreAddress1,
+    'receiptStoreAddress2': receiptStoreAddress2,
+    'receiptStorePhone': receiptStorePhone,
+    'receiptFooterNote': receiptFooterNote,
+    'receiptFooterAlign': receiptFooterAlign,
+    'receiptInvoiceStyle': receiptInvoiceStyle,
+    'receiptSignature': receiptSignature,
+    'receiptShowPrintDate': receiptShowPrintDate,
+    'receiptShowTotalItems': receiptShowTotalItems,
+    'lastBackup': lastBackup.millisecondsSinceEpoch,
+  };
 
   void _applySettings(Map<String, String> values) {
     bool readBool(String key, bool fallback) {
@@ -770,8 +813,10 @@ class EcoState extends ChangeNotifier {
     queueResetTime = readString('queueResetTime', queueResetTime);
     invoiceType = readString('invoiceType', invoiceType);
     shippingFee = readInt('shippingFee', shippingFee);
-    includeShippingInTax =
-        readBool('includeShippingInTax', includeShippingInTax);
+    includeShippingInTax = readBool(
+      'includeShippingInTax',
+      includeShippingInTax,
+    );
     serviceFeePercent = readInt('serviceFeePercent', serviceFeePercent);
     includeServiceInTax = readBool('includeServiceInTax', includeServiceInTax);
     taxPercent = readInt('taxPercent', taxPercent);
@@ -780,27 +825,43 @@ class EcoState extends ChangeNotifier {
     taxInclusive = readBool('taxInclusive', taxInclusive);
     receiptTextSize = readString('receiptTextSize', receiptTextSize);
     receiptCompactMode = readBool('receiptCompactMode', receiptCompactMode);
-    receiptPrintCustomerName =
-        readBool('receiptPrintCustomerName', receiptPrintCustomerName);
-    receiptPrintCustomerPhone =
-        readBool('receiptPrintCustomerPhone', receiptPrintCustomerPhone);
-    receiptPrintCustomerAddress =
-        readBool('receiptPrintCustomerAddress', receiptPrintCustomerAddress);
+    receiptPrintCustomerName = readBool(
+      'receiptPrintCustomerName',
+      receiptPrintCustomerName,
+    );
+    receiptPrintCustomerPhone = readBool(
+      'receiptPrintCustomerPhone',
+      receiptPrintCustomerPhone,
+    );
+    receiptPrintCustomerAddress = readBool(
+      'receiptPrintCustomerAddress',
+      receiptPrintCustomerAddress,
+    );
     receiptStoreName = readString('receiptStoreName', receiptStoreName);
-    receiptStoreAddress1 =
-        readString('receiptStoreAddress1', receiptStoreAddress1);
-    receiptStoreAddress2 =
-        readString('receiptStoreAddress2', receiptStoreAddress2);
+    receiptStoreAddress1 = readString(
+      'receiptStoreAddress1',
+      receiptStoreAddress1,
+    );
+    receiptStoreAddress2 = readString(
+      'receiptStoreAddress2',
+      receiptStoreAddress2,
+    );
     receiptStorePhone = readString('receiptStorePhone', receiptStorePhone);
     receiptFooterNote = readString('receiptFooterNote', receiptFooterNote);
     receiptFooterAlign = readString('receiptFooterAlign', receiptFooterAlign);
-    receiptInvoiceStyle =
-        readString('receiptInvoiceStyle', receiptInvoiceStyle);
+    receiptInvoiceStyle = readString(
+      'receiptInvoiceStyle',
+      receiptInvoiceStyle,
+    );
     receiptSignature = readString('receiptSignature', receiptSignature);
-    receiptShowPrintDate =
-        readBool('receiptShowPrintDate', receiptShowPrintDate);
-    receiptShowTotalItems =
-        readBool('receiptShowTotalItems', receiptShowTotalItems);
+    receiptShowPrintDate = readBool(
+      'receiptShowPrintDate',
+      receiptShowPrintDate,
+    );
+    receiptShowTotalItems = readBool(
+      'receiptShowTotalItems',
+      receiptShowTotalItems,
+    );
 
     final backupMs = readInt('lastBackup', -1);
     if (backupMs > 0) {
@@ -885,8 +946,9 @@ class EcoState extends ChangeNotifier {
   void addPaymentMethod(String name) {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return;
-    if (_paymentMethodItems
-        .any((m) => m.name.toLowerCase() == trimmed.toLowerCase())) {
+    if (_paymentMethodItems.any(
+      (m) => m.name.toLowerCase() == trimmed.toLowerCase(),
+    )) {
       return;
     }
     final item = PaymentMethodItem(id: newId(), name: trimmed);
@@ -925,11 +987,8 @@ class EcoState extends ChangeNotifier {
 /// Makes [EcoState] available to the widget tree and rebuilds dependants when
 /// it notifies.
 class EcoScope extends InheritedNotifier<EcoState> {
-  const EcoScope({
-    super.key,
-    required EcoState state,
-    required super.child,
-  }) : super(notifier: state);
+  const EcoScope({super.key, required EcoState state, required super.child})
+    : super(notifier: state);
 
   static EcoState of(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<EcoScope>();

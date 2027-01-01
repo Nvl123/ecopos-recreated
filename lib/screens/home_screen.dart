@@ -7,6 +7,7 @@ import '../utils/format.dart';
 import '../widgets/artwork.dart';
 import '../widgets/common.dart';
 import 'add_transaction_screen.dart';
+import 'manual_transaction_screen.dart';
 
 /// Home tab: shortcut buttons, new order card and active cart section.
 class HomeScreen extends StatelessWidget {
@@ -20,43 +21,18 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  Future<void> _openIncomeInfo(BuildContext context) async {
-    final openReport = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Pendapatan'),
-        content: const Text(
-          'Ringkasan pendapatan dapat dilihat di tab Laporan.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(
-              'Tutup',
-              style: ecoText(
-                size: 14.5,
-                weight: FontWeight.w700,
-                color: EcoColors.text,
-              ),
-            ),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(
-              'Lihat Laporan',
-              style: ecoText(
-                size: 14.5,
-                weight: FontWeight.w700,
-                color: EcoColors.greenDeep,
-              ),
-            ),
-          ),
-        ],
+  Future<void> _openManualEntry(
+    BuildContext context, {
+    required bool isExpense,
+  }) async {
+    final record = await Navigator.of(context).push<TransactionRecord>(
+      MaterialPageRoute<TransactionRecord>(
+        builder: (_) => ManualTransactionScreen(isExpense: isExpense),
       ),
     );
-    if (openReport == true && context.mounted) {
-      onOpenTab(3);
-    }
+    if (record == null || !context.mounted) return;
+    final label = isExpense ? 'Pengeluaran' : 'Pendapatan';
+    showEcoSnack(context, '$label ${formatRupiah(record.total)} disimpan');
   }
 
   @override
@@ -87,12 +63,8 @@ class HomeScreen extends StatelessWidget {
                           icon: Icons.receipt_long_rounded,
                           backgroundColor: EcoColors.red,
                           foregroundColor: EcoColors.redText,
-                          onTap: () => showEcoInfoDialog(
-                            context,
-                            title: 'Pengeluaran',
-                            message:
-                                'Pencatatan pengeluaran belum tersedia pada demo UI ini.',
-                          ),
+                          onTap: () =>
+                              _openManualEntry(context, isExpense: true),
                         ),
                       ),
                       const SizedBox(width: 11),
@@ -102,7 +74,8 @@ class HomeScreen extends StatelessWidget {
                           icon: Icons.monetization_on_rounded,
                           backgroundColor: EcoColors.header,
                           foregroundColor: const Color(0xFF1E5C16),
-                          onTap: () => _openIncomeInfo(context),
+                          onTap: () =>
+                              _openManualEntry(context, isExpense: false),
                         ),
                       ),
                     ],
@@ -466,10 +439,7 @@ class _DraftCartCard extends StatelessWidget {
                         const SizedBox(width: 6),
                         Text(
                           '· ${draft.itemCount} item',
-                          style: ecoText(
-                            size: 12,
-                            color: EcoColors.textSoft,
-                          ),
+                          style: ecoText(size: 12, color: EcoColors.textSoft),
                         ),
                       ],
                     ),
@@ -487,10 +457,7 @@ class _DraftCartCard extends StatelessWidget {
                       detailText,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: ecoText(
-                        size: 12,
-                        color: EcoColors.textSoft,
-                      ),
+                      style: ecoText(size: 12, color: EcoColors.textSoft),
                     ),
                   ],
                 ),

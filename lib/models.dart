@@ -13,11 +13,7 @@ class CategoryItem {
   final String name;
   final Color color;
 
-  CategoryItem copyWith({
-    String? id,
-    String? name,
-    Color? color,
-  }) {
+  CategoryItem copyWith({String? id, String? name, Color? color}) {
     return CategoryItem(
       id: id ?? this.id,
       name: name ?? this.name,
@@ -39,11 +35,7 @@ class UnitItem {
 
   String get description => isFraction ? 'Pecahan' : 'Nilai bulat';
 
-  UnitItem copyWith({
-    String? id,
-    String? name,
-    bool? isFraction,
-  }) {
+  UnitItem copyWith({String? id, String? name, bool? isFraction}) {
     return UnitItem(
       id: id ?? this.id,
       name: name ?? this.name,
@@ -193,6 +185,8 @@ class TransactionRecord {
     this.customer = 'Tidak ada',
     this.printNote = true,
     this.status = 'LUNAS',
+    this.type = 'INCOME',
+    this.totalAmount,
   });
 
   final String id;
@@ -206,9 +200,22 @@ class TransactionRecord {
   bool printNote;
   String status;
 
-  int get total => items.fold<int>(0, (sum, item) => sum + item.subtotal);
+  /// `INCOME` untuk transaksi penjualan/pendapatan manual, `EXPENSE` untuk
+  /// pengeluaran manual.
+  final String type;
+
+  /// Total tersimpan untuk transaksi manual yang tidak memiliki daftar item.
+  /// Jika `null`, total dihitung dari [items].
+  final int? totalAmount;
+
+  bool get isExpense => type == 'EXPENSE';
+  bool get isIncome => !isExpense;
+  bool get isManual => items.isEmpty;
+
+  int get total =>
+      totalAmount ?? items.fold<int>(0, (sum, item) => sum + item.subtotal);
   int get cost => 0;
-  int get profit => total - cost;
+  int get profit => isExpense ? -total : total - cost;
   int get change => paid > total ? paid - total : 0;
   int get totalQty => items.fold<int>(0, (sum, item) => sum + item.qty);
   bool get isCancelled => status == 'DIBATALKAN';

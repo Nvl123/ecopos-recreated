@@ -30,9 +30,9 @@ class _TodayScreenState extends State<TodayScreen> {
   }
 
   void _openExport() {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const ExportDataScreen()),
-    );
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const ExportDataScreen()));
   }
 
   Future<void> _openFilter() async {
@@ -53,30 +53,32 @@ class _TodayScreenState extends State<TodayScreen> {
     final (start, end) = _filter.dateRange(now);
     final query = _query.trim().toLowerCase();
 
-    final transactions = _filter.showTransaksi
-        ? state.transactions.where((trx) {
-            if (!isWithinDays(trx.createdAt, start, end)) return false;
-            if (trx.isCancelled) {
-              if (!_filter.showBatal) return false;
-              if (state.hideCancelled && !_filter.userCustomized) return false;
-            } else if (trx.isPaidOff) {
-              if (!_filter.showLunas) return false;
-            } else {
-              if (!_filter.showBelumLunas) return false;
-            }
-            if (query.isEmpty) return true;
-            final haystack = [
-              trx.invoice,
-              trx.note,
-              trx.method,
-              ...trx.items.map(
-                (item) =>
-                    '${item.product.name} ${item.product.sku} ${item.product.category}',
-              ),
-            ].join(' ').toLowerCase();
-            return haystack.contains(query);
-          }).toList()
-        : <TransactionRecord>[];
+    final transactions = state.transactions.where((trx) {
+      final isExpense = trx.isExpense;
+      if (isExpense && !_filter.showPengeluaran) return false;
+      if (!isExpense && !_filter.showTransaksi) return false;
+      if (!isWithinDays(trx.createdAt, start, end)) return false;
+      if (trx.isCancelled) {
+        if (!_filter.showBatal) return false;
+        if (state.hideCancelled && !_filter.userCustomized) return false;
+      } else if (trx.isPaidOff) {
+        if (!_filter.showLunas) return false;
+      } else {
+        if (!_filter.showBelumLunas) return false;
+      }
+      if (query.isEmpty) return true;
+      final haystack = [
+        trx.invoice,
+        trx.note,
+        trx.method,
+        isExpense ? 'pengeluaran' : 'transaksi',
+        ...trx.items.map(
+          (item) =>
+              '${item.product.name} ${item.product.sku} ${item.product.category}',
+        ),
+      ].join(' ').toLowerCase();
+      return haystack.contains(query);
+    }).toList();
 
     transactions.sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
@@ -148,10 +150,7 @@ class _TodayScreenState extends State<TodayScreen> {
                     padding: const EdgeInsets.only(bottom: 24),
                     children: [
                       for (final day in sortedDays) ...[
-                        _DateGroupStrip(
-                          date: day,
-                          count: grouped[day]!.length,
-                        ),
+                        _DateGroupStrip(date: day, count: grouped[day]!.length),
                         ColoredBox(
                           color: Colors.white,
                           child: Column(
@@ -163,8 +162,7 @@ class _TodayScreenState extends State<TodayScreen> {
                                   onTap: () {
                                     Navigator.of(context).push(
                                       MaterialPageRoute<void>(
-                                        builder: (_) =>
-                                            TransactionDetailScreen(
+                                        builder: (_) => TransactionDetailScreen(
                                           transactionId: grouped[day]![i].id,
                                         ),
                                       ),
@@ -230,15 +228,39 @@ class _TransactionListRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cancelled = transaction.isCancelled;
+    final isExpense = transaction.isExpense;
+    final accentColor = cancelled || isExpense
+        ? const Color(0xFFB33F3F)
+        : EcoColors.greenDeep;
+    final iconBackground = cancelled || isExpense
+        ? const Color(0xFFFDE3E3)
+        : EcoColors.greenPale;
+    final icon = cancelled
+        ? Icons.cancel_outlined
+        : (isExpense
+              ? Icons.receipt_long_rounded
+              : (transaction.isManual
+                    ? Icons.monetization_on_rounded
+                    : Icons.receipt_long_rounded));
     final note = transaction.note.trim();
     final itemSummary = transaction.items
         .take(2)
         .map((item) => '${item.product.name} ×${item.qty}')
         .join(', ');
     final extra = transaction.items.length - 2;
-    final subtitleText = note.isNotEmpty
-        ? note
+    final fallbackSubtitle = transaction.items.isEmpty
+        ? (isExpense ? 'Pengeluaran manual' : 'Pendapatan manual')
         : (extra > 0 ? '$itemSummary +$extra' : itemSummary);
+    final subtitleText = note.isNotEmpty ? note : fallbackSubtitle;
+    final statusLabel = isExpense && !cancelled
+        ? 'PENGELUARAN'
+        : transaction.status;
+    final amount = formatRupiah(
+      isExpense ? -transaction.total : transaction.total,
+    );
+    final bottomRightLabel = transaction.items.isEmpty
+        ? transaction.method
+        : '${transaction.totalQty} item';
 
     return Column(
       children: [
@@ -255,21 +277,11 @@ class _TransactionListRow extends StatelessWidget {
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: cancelled
-                          ? const Color(0xFFFDE3E3)
-                          : EcoColors.greenPale,
+                      color: iconBackground,
                       borderRadius: BorderRadius.circular(10),
                     ),
                     alignment: Alignment.center,
-                    child: Icon(
-                      cancelled
-                          ? Icons.cancel_outlined
-                          : Icons.receipt_long_rounded,
-                      size: 21,
-                      color: cancelled
-                          ? const Color(0xFFB33F3F)
-                          : EcoColors.greenDeep,
-                    ),
+                    child: Icon(icon, size: 21, color: accentColor),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -297,19 +309,15 @@ class _TransactionListRow extends StatelessWidget {
                                 vertical: 2,
                               ),
                               decoration: BoxDecoration(
-                                color: cancelled
-                                    ? const Color(0xFFFDE3E3)
-                                    : EcoColors.greenPale,
+                                color: iconBackground,
                                 borderRadius: BorderRadius.circular(4),
                               ),
                               child: Text(
-                                transaction.status,
+                                statusLabel,
                                 style: ecoText(
                                   size: 9.5,
                                   weight: FontWeight.w700,
-                                  color: cancelled
-                                      ? const Color(0xFFB33F3F)
-                                      : EcoColors.greenDeep,
+                                  color: accentColor,
                                 ),
                               ),
                             ),
@@ -318,10 +326,7 @@ class _TransactionListRow extends StatelessWidget {
                         const SizedBox(height: 3),
                         Text(
                           '${transaction.timeLabel} · ${transaction.method}',
-                          style: ecoText(
-                            size: 12,
-                            color: EcoColors.textSoft,
-                          ),
+                          style: ecoText(size: 12, color: EcoColors.textSoft),
                         ),
                         if (subtitleText.isNotEmpty) ...[
                           const SizedBox(height: 2),
@@ -343,13 +348,15 @@ class _TransactionListRow extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Text(
-                        formatRupiah(transaction.total),
+                        amount,
                         style: ecoText(
                           size: 14.5,
                           weight: FontWeight.w700,
                           color: cancelled
                               ? EcoColors.textFaint
-                              : EcoColors.cyan,
+                              : (isExpense
+                                    ? const Color(0xFFB33F3F)
+                                    : EcoColors.cyan),
                           decoration: cancelled
                               ? TextDecoration.lineThrough
                               : null,
@@ -357,11 +364,8 @@ class _TransactionListRow extends StatelessWidget {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        '${transaction.totalQty} item',
-                        style: ecoText(
-                          size: 11.5,
-                          color: EcoColors.textSoft,
-                        ),
+                        bottomRightLabel,
+                        style: ecoText(size: 11.5, color: EcoColors.textSoft),
                       ),
                     ],
                   ),

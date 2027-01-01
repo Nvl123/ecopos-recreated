@@ -107,24 +107,32 @@ class _ReportScreenState extends State<ReportScreen> {
     }
 
     final filtered = state.transactions
-        .where((trx) =>
-            !trx.isCancelled && isWithinDays(trx.createdAt, start, end))
+        .where(
+          (trx) => !trx.isCancelled && isWithinDays(trx.createdAt, start, end),
+        )
         .toList();
 
     final count = filtered.length;
-    final revenue = filtered.fold<int>(0, (sum, trx) => sum + trx.total);
-    final expense = 0;
+    final revenue = filtered
+        .where((trx) => trx.isIncome)
+        .fold<int>(0, (sum, trx) => sum + trx.total);
+    final expense = filtered
+        .where((trx) => trx.isExpense)
+        .fold<int>(0, (sum, trx) => sum + trx.total);
     final profit = revenue - expense;
-    final unsettled = 0;
+    final unsettled = filtered
+        .where((trx) => trx.isIncome && !trx.isPaidOff)
+        .fold<int>(0, (sum, trx) => sum + (trx.total - trx.paid));
 
     final productTotals = <String, _ProductAgg>{};
     final categoryTotals = <String, int>{};
     for (final trx in filtered) {
+      if (trx.isExpense) continue;
       for (final item in trx.items) {
         productTotals.putIfAbsent(
-          item.product.id,
-          () => _ProductAgg(product: item.product),
-        )
+            item.product.id,
+            () => _ProductAgg(product: item.product),
+          )
           ..qty += item.qty
           ..revenue += item.subtotal;
         categoryTotals.update(
@@ -169,10 +177,8 @@ class _ReportScreenState extends State<ReportScreen> {
                     revenue: revenue,
                     expense: expense,
                     profit: profit,
-                    onTapEntry: (label, value) => showEcoSnack(
-                      context,
-                      '$label: $value',
-                    ),
+                    onTapEntry: (label, value) =>
+                        showEcoSnack(context, '$label: $value'),
                   ),
                   if (topProducts.isEmpty)
                     _EmptySection(
@@ -280,10 +286,7 @@ class _SummaryCard extends StatelessWidget {
               child: Material(
                 color: Colors.transparent,
                 child: InkWell(
-                  onTap: () => onTapEntry(
-                    entries[i].label,
-                    entries[i].value,
-                  ),
+                  onTap: () => onTapEntry(entries[i].label, entries[i].value),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     child: Row(
@@ -326,7 +329,11 @@ class _SummaryCard extends StatelessWidget {
             if (i != entries.length - 1)
               const Padding(
                 padding: EdgeInsets.symmetric(horizontal: 14),
-                child: Divider(height: 1, thickness: 1, color: Color(0xFFE7E7E7)),
+                child: Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: Color(0xFFE7E7E7),
+                ),
               ),
           ],
         ],

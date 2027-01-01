@@ -152,7 +152,9 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
                             overflow: TextOverflow.ellipsis,
                             style: ecoText(
                               size: 12.5,
-                              color: EcoColors.greenDeep.withValues(alpha: 0.92),
+                              color: EcoColors.greenDeep.withValues(
+                                alpha: 0.92,
+                              ),
                             ),
                           ),
                       ],
@@ -168,10 +170,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
               padding: const EdgeInsets.fromLTRB(14, 0, 12, 0),
               items: const [
                 EcoTabItem(label: 'INFO', icon: Icons.info_rounded),
-                EcoTabItem(
-                  label: 'PRODUK',
-                  icon: Icons.inventory_2_rounded,
-                ),
+                EcoTabItem(label: 'PRODUK', icon: Icons.inventory_2_rounded),
                 EcoTabItem(label: 'RIWAYAT', icon: Icons.history_rounded),
               ],
             ),
@@ -317,23 +316,23 @@ class _InfoTab extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const _DetailSectionTitle(
+                _DetailSectionTitle(
                   icon: Icons.account_balance_wallet_rounded,
-                  title: 'PENDAPATAN',
-                  color: Color(0xFF666666),
+                  title: trx.isExpense ? 'PENGELUARAN' : 'PENDAPATAN',
+                  color: const Color(0xFF666666),
                 ),
                 const SizedBox(height: 12),
-                _IncomeRow(label: 'Total Akhir', value: formatRupiah(trx.total)),
+                _IncomeRow(
+                  label: 'Total Akhir',
+                  value: formatRupiah(trx.total),
+                ),
                 const SizedBox(height: 8),
                 _IncomeRow(
                   label: 'Total Dibayar',
                   value: formatRupiah(trx.paid),
                 ),
                 const SizedBox(height: 8),
-                _IncomeRow(
-                  label: 'Harga Modal',
-                  value: formatRupiah(trx.cost),
-                ),
+                _IncomeRow(label: 'Harga Modal', value: formatRupiah(trx.cost)),
                 const SizedBox(height: 8),
                 _IncomeRow(
                   label: 'Laba',
@@ -353,13 +352,14 @@ class _InfoTab extends StatelessWidget {
                 labelColor: const Color(0xFF666666),
                 onTap: onCancel,
               ),
-              EcoActionTile(
-                icon: Icons.add_shopping_cart_rounded,
-                label: 'Pesan Ulang',
-                labelWeight: FontWeight.w700,
-                labelColor: const Color(0xFF666666),
-                onTap: onReorder,
-              ),
+              if (trx.items.isNotEmpty)
+                EcoActionTile(
+                  icon: Icons.add_shopping_cart_rounded,
+                  label: 'Pesan Ulang',
+                  labelWeight: FontWeight.w700,
+                  labelColor: const Color(0xFF666666),
+                  onTap: onReorder,
+                ),
               EcoActionTile(
                 icon: Icons.edit_rounded,
                 label: 'Catatan',
@@ -572,6 +572,17 @@ class _ProdukTab extends StatelessWidget {
             ),
             child: Column(
               children: [
+                if (trx.items.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(
+                      trx.isExpense
+                          ? 'Pengeluaran manual tanpa daftar produk.'
+                          : 'Pendapatan manual tanpa daftar produk.',
+                      textAlign: TextAlign.center,
+                      style: ecoText(size: 13.5, color: EcoColors.brown),
+                    ),
+                  ),
                 for (var i = 0; i < trx.items.length; i++)
                   Padding(
                     padding: EdgeInsets.only(
@@ -595,7 +606,7 @@ class _ProdukTab extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      formatRupiah(trx.total),
+                      formatRupiah(trx.isExpense ? -trx.total : trx.total),
                       style: ecoText(
                         size: 20,
                         weight: FontWeight.w700,
@@ -608,24 +619,26 @@ class _ProdukTab extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Text(
-                '${trx.totalQty} item',
-                style: ecoText(
-                  size: 13.5,
-                  weight: FontWeight.w700,
-                  color: EcoColors.text,
+          if (trx.items.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Text(
+                  '${trx.totalQty} item',
+                  style: ecoText(
+                    size: 13.5,
+                    weight: FontWeight.w700,
+                    color: EcoColors.text,
+                  ),
                 ),
-              ),
-              const Spacer(),
-              Text(
-                '${trx.items.length} jenis produk',
-                style: ecoText(size: 13, color: EcoColors.text),
-              ),
-            ],
-          ),
+                const Spacer(),
+                Text(
+                  '${trx.items.length} jenis produk',
+                  style: ecoText(size: 13, color: EcoColors.text),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -734,7 +747,8 @@ class _RiwayatTab extends StatelessWidget {
       _HistoryEntry(
         icon: Icons.payments_rounded,
         title: 'Pembayaran ${trx.method}',
-        subtitle: 'Dibayar ${formatRupiah(trx.paid)} · Kembali ${formatRupiah(trx.change)}',
+        subtitle:
+            'Dibayar ${formatRupiah(trx.paid)} · Kembali ${formatRupiah(trx.change)}',
         time: createdAt,
         color: EcoColors.cyan,
       ),
@@ -742,7 +756,9 @@ class _RiwayatTab extends StatelessWidget {
         _HistoryEntry(
           icon: Icons.cancel_rounded,
           title: 'Transaksi dibatalkan',
-          subtitle: trx.note.trim().isEmpty ? 'Dibatalkan oleh pengguna' : trx.note,
+          subtitle: trx.note.trim().isEmpty
+              ? 'Dibatalkan oleh pengguna'
+              : trx.note,
           time: createdAt,
           color: const Color(0xFFD9534F),
         )
@@ -867,7 +883,11 @@ class _HistoryTile extends StatelessWidget {
                   const SizedBox(height: 3),
                   Text(
                     entry.subtitle,
-                    style: ecoText(size: 12.5, color: EcoColors.text, height: 1.25),
+                    style: ecoText(
+                      size: 12.5,
+                      color: EcoColors.text,
+                      height: 1.25,
+                    ),
                   ),
                 ],
               ),
