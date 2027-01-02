@@ -22,6 +22,7 @@ class SyncController extends ChangeNotifier {
     CloudSyncApi? api,
     ConnectivityMonitor? connectivity,
     this._onRemoteDataApplied,
+    this._onBeforePush,
     this.pushDebounce = const Duration(milliseconds: 1500),
     this.pollInterval = const Duration(seconds: 45),
     this.retryBackoff = const [
@@ -49,6 +50,7 @@ class SyncController extends ChangeNotifier {
   final ConnectivityMonitor _connectivity;
   final bool _ownsConnectivity;
   final Future<void> Function()? _onRemoteDataApplied;
+  final Future<int> Function(EcoRepositories repos)? _onBeforePush;
 
   final Duration pushDebounce;
   final Duration pollInterval;
@@ -297,6 +299,7 @@ class SyncController extends ChangeNotifier {
     String? errorMessage;
 
     try {
+      final uploadedMediaCount = await _onBeforePush?.call(repos) ?? 0;
       pushedCount = await _pushAllPending(
         repos: repos,
         token: session.token,
@@ -317,7 +320,7 @@ class SyncController extends ChangeNotifier {
         now.millisecondsSinceEpoch,
         recordOutbox: false,
       );
-      if (pulledCount > 0) {
+      if (pulledCount > 0 || uploadedMediaCount > 0) {
         await _onRemoteDataApplied?.call();
       }
     } on CloudApiException catch (error) {

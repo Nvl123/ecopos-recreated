@@ -1,17 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../data/hardware/barcode_scan_service.dart';
+import '../data/media/media_service.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../utils/format.dart';
 import '../widgets/common.dart';
+import '../widgets/eco_media_image.dart';
 
 /// Ubah Produk / Tambah Produk screen with INFO, HARGA, and PILIHAN tabs.
 class EditProductScreen extends StatefulWidget {
-  const EditProductScreen({super.key, this.product});
+  const EditProductScreen({super.key, this.product, this.scanHandler});
 
   final Product? product;
+
+  /// Optional override for barcode scanning (used by tests).
+  final BarcodeScanHandler? scanHandler;
 
   @override
   State<EditProductScreen> createState() => _EditProductScreenState();
@@ -33,6 +39,8 @@ class _EditProductScreenState extends State<EditProductScreen> {
   late bool _hasVariants;
   late bool _wholesaleEnabled;
   late bool _trackStock;
+  String? _imageKey;
+  bool _isSavingImage = false;
   late List<ProductOption> _options;
   late List<ProductVariant> _variants;
   late List<ProductWholesale> _wholesales;
@@ -61,6 +69,7 @@ class _EditProductScreenState extends State<EditProductScreen> {
     _hasVariants = p?.hasVariants ?? false;
     _wholesaleEnabled = p?.wholesaleEnabled ?? false;
     _trackStock = p?.trackStock ?? false;
+    _imageKey = p?.imageKey;
     _options = List<ProductOption>.from(p?.options ?? const []);
     _variants = List<ProductVariant>.from(p?.variants ?? const []);
     _wholesales = List<ProductWholesale>.from(p?.wholesales ?? const []);
@@ -338,6 +347,46 @@ class _EditProductScreenState extends State<EditProductScreen> {
     });
   }
 
+  Future<void> _pickProductImage() async {
+    if (_isSavingImage) return;
+    final hasExisting = _imageKey != null && _imageKey!.isNotEmpty;
+    final choice = await showMediaSourceSheet(
+      context,
+      title: 'Gambar Produk',
+      hasExistingImage: hasExisting,
+    );
+    if (choice == null || !mounted) return;
+    if (choice == MediaSourceChoice.remove) {
+      setState(() => _imageKey = null);
+      return;
+    }
+
+    final state = EcoScope.read(context);
+    setState(() => _isSavingImage = true);
+    try {
+      final result = await state.media.pickAndSaveImage(
+        source: choice == MediaSourceChoice.camera
+            ? MediaImageSource.camera
+            : MediaImageSource.gallery,
+        purpose: MediaPurpose.product,
+      );
+      if (result == null || !mounted) return;
+      setState(() => _imageKey = result.key);
+      showEcoSnack(
+        context,
+        result.uploadedToCloud
+            ? 'Gambar produk diunggah ke Cloud'
+            : 'Gambar disimpan lokal (akan diunggah saat sinkronisasi)',
+      );
+    } on MediaException catch (error) {
+      if (mounted) showEcoSnack(context, error.message);
+    } catch (_) {
+      if (mounted) showEcoSnack(context, 'Gagal memilih gambar produk');
+    } finally {
+      if (mounted) setState(() => _isSavingImage = false);
+    }
+  }
+
   void _save() {
     final name = _nameController.text.trim();
     if (name.isEmpty) {
@@ -366,7 +415,7 @@ class _EditProductScreenState extends State<EditProductScreen> {
       hasVariants: _hasVariants,
       wholesaleEnabled: _wholesaleEnabled,
       trackStock: _trackStock,
-      imageKey: widget.product?.imageKey,
+      imageKey: _imageKey,
       options: List<ProductOption>.unmodifiable(_options),
       variants: List<ProductVariant>.unmodifiable(_variants),
       wholesales: List<ProductWholesale>.unmodifiable(_wholesales),
@@ -628,19 +677,62 @@ class _EditProductScreenState extends State<EditProductScreen> {
               borderRadius: BorderRadius.circular(8),
               clipBehavior: Clip.antiAlias,
               child: InkWell(
-                onTap: () => showEcoSnack(
-                  context,
-                  'Pilih gambar produk belum tersedia pada demo UI ini',
-                ),
-                child: const SizedBox(
+                key: const ValueKey('pick-product-image'),
+                onTap: _pickProductImage,
+                child: SizedBox(
                   width: 104,
                   height: 104,
-                  child: Center(
-                    child: Icon(
-                      Icons.add_a_photo_rounded,
-                      size: 34,
-                      color: EcoColors.greenDeep,
-                    ),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      EcoMediaImage(
+                        imageKey: _imageKey,
+                        width: 104,
+                        height: 104,
+                        fit: BoxFit.cover,
+                        fallbackBuilder: (_) => const Center(
+                          child: Icon(
+                            Icons.add_a_photo_rounded,
+                            size: 34,
+                            color: EcoColors.greenDeep,
+                          ),
+                        ),
+                      ),
+                      if (_imageKey != null &&
+                          _imageKey!.isNotEmpty &&
+                          !_isSavingImage)
+                        Positioned(
+                          right: 4,
+                          bottom: 4,
+                          child: Container(
+                            width: 26,
+                            height: 26,
+                            decoration: BoxDecoration(
+                              color: Colors.black54,
+                              borderRadius: BorderRadius.circular(13),
+                            ),
+                            child: const Icon(
+                              Icons.edit_rounded,
+                              size: 15,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      if (_isSavingImage)
+                        const ColoredBox(
+                          color: Colors.black38,
+                          child: Center(
+                            child: SizedBox(
+                              width: 24,
+                              height: 24,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.5,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),
@@ -682,11 +774,22 @@ class _EditProductScreenState extends State<EditProductScreen> {
                 ),
                 const SizedBox(width: 8),
                 InkWell(
+                  key: const ValueKey('scan-product-barcode'),
                   borderRadius: BorderRadius.circular(14),
-                  onTap: () => showEcoSnack(
-                    context,
-                    'Pindai barcode belum tersedia pada demo UI ini',
-                  ),
+                  onTap: () async {
+                    final state = EcoScope.read(context);
+                    final handler =
+                        widget.scanHandler ?? const CameraBarcodeScanHandler();
+                    final code = await handler.scanBarcode(
+                      context,
+                      title: 'Pindai Barcode Produk',
+                      playSound: state.scanSound,
+                    );
+                    if (code == null || code.trim().isEmpty || !mounted) return;
+                    final trimmed = code.trim();
+                    setState(() => _barcodeController.text = trimmed);
+                    showEcoSnack(context, 'Barcode "$trimmed" dipindai');
+                  },
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 6,

@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 
 import 'data/cloud/cloud_auth_controller.dart';
 import 'data/local/database_seeder.dart';
+import 'data/media/media_cache_store.dart';
+import 'data/media/media_service.dart';
 import 'data/repositories/repositories.dart';
 import 'data/sync/sync_controller.dart';
 import 'domain/numbering_generator.dart';
@@ -24,15 +26,25 @@ class EcoState extends ChangeNotifier {
     bool closeDatabaseOnDispose = false,
     CloudAuthController? auth,
     SyncController? sync,
+    MediaService? media,
   }) : _repos = repositories,
        // ignore: prefer_initializing_formals
        _closeDatabaseOnDispose = closeDatabaseOnDispose,
        auth = auth ?? CloudAuthController() {
+    this.media =
+        media ??
+        MediaService(
+          auth: this.auth,
+          cache: repositories == null
+              ? MemoryMediaCacheStore()
+              : FileMediaCacheStore(),
+        );
     this.sync =
         sync ??
         SyncController(
           auth: this.auth,
           repositories: _repos,
+          onBeforePush: this.media.uploadPendingLocalMedia,
           onRemoteDataApplied: reloadFromDatabase,
         );
     if (_repos == null) {
@@ -43,6 +55,9 @@ class EcoState extends ChangeNotifier {
 
   /// Cloud store account & paired-device session state.
   final CloudAuthController auth;
+
+  /// Product photo & store receipt logo cache/upload service (Cloudflare R2).
+  late final MediaService media;
 
   /// Multi-device near-realtime sync engine (Opsi 1).
   late final SyncController sync;
@@ -198,6 +213,7 @@ class EcoState extends ChangeNotifier {
   @override
   void dispose() {
     sync.dispose();
+    media.dispose();
     auth.dispose();
     if (_closeDatabaseOnDispose && _repos != null) {
       final db = _repos.db;
@@ -1176,6 +1192,7 @@ class EcoState extends ChangeNotifier {
   bool receiptPrintCustomerPhone = false;
   bool receiptPrintCustomerAddress = false;
   String receiptStoreName = '';
+  String receiptStoreLogoKey = '';
   String receiptStoreAddress1 = '';
   String receiptStoreAddress2 = '';
   String receiptStorePhone = '';
@@ -1234,6 +1251,7 @@ class EcoState extends ChangeNotifier {
     'receiptPrintCustomerPhone': receiptPrintCustomerPhone,
     'receiptPrintCustomerAddress': receiptPrintCustomerAddress,
     'receiptStoreName': receiptStoreName,
+    'receiptStoreLogoKey': receiptStoreLogoKey,
     'receiptStoreAddress1': receiptStoreAddress1,
     'receiptStoreAddress2': receiptStoreAddress2,
     'receiptStorePhone': receiptStorePhone,
@@ -1305,6 +1323,10 @@ class EcoState extends ChangeNotifier {
       receiptPrintCustomerAddress,
     );
     receiptStoreName = readString('receiptStoreName', receiptStoreName);
+    receiptStoreLogoKey = readString(
+      'receiptStoreLogoKey',
+      receiptStoreLogoKey,
+    );
     receiptStoreAddress1 = readString(
       'receiptStoreAddress1',
       receiptStoreAddress1,

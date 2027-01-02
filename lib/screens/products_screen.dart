@@ -6,6 +6,7 @@ import '../state.dart';
 import '../theme.dart';
 import '../utils/format.dart';
 import '../widgets/common.dart';
+import '../widgets/eco_media_image.dart';
 import 'categories_screen.dart';
 import 'edit_product_screen.dart';
 
@@ -215,19 +216,25 @@ class _ProductRow extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 child: Row(
                   children: [
-                    Container(
+                    EcoMediaImage(
+                      imageKey: product.imageKey,
                       width: 40,
                       height: 40,
-                      decoration: BoxDecoration(
-                        color: EcoColors.cover,
-                        borderRadius: BorderRadius.circular(11),
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        product.initials,
-                        style: ecoText(
-                          size: 16,
-                          color: const Color(0xFF757575),
+                      borderRadius: BorderRadius.circular(11),
+                      fallbackBuilder: (_) => Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: EcoColors.cover,
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          product.initials,
+                          style: ecoText(
+                            size: 16,
+                            color: const Color(0xFF757575),
+                          ),
                         ),
                       ),
                     ),
@@ -328,20 +335,26 @@ class _StockProductRow extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 child: Row(
                   children: [
-                    Container(
+                    EcoMediaImage(
+                      imageKey: product.imageKey,
                       width: 40,
                       height: 40,
-                      decoration: BoxDecoration(
-                        color: EcoColors.cover,
-                        borderRadius: BorderRadius.circular(11),
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        product.initials,
-                        style: ecoText(
-                          size: 15,
-                          weight: FontWeight.w500,
-                          color: const Color(0xFF666666),
+                      borderRadius: BorderRadius.circular(11),
+                      fallbackBuilder: (_) => Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: EcoColors.cover,
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          product.initials,
+                          style: ecoText(
+                            size: 15,
+                            weight: FontWeight.w500,
+                            color: const Color(0xFF666666),
+                          ),
                         ),
                       ),
                     ),

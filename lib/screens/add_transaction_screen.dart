@@ -3,11 +3,13 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../data/hardware/barcode_scan_service.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../utils/format.dart';
 import '../widgets/common.dart';
+import '../widgets/eco_media_image.dart';
 import 'checkout_screen.dart';
 
 /// Computes up to 2 uppercase initials from the first word of [name]
@@ -22,7 +24,10 @@ String _productInitials(String name) {
 /// Tambah Transaksi: pick products, swipe up the lightweight GPU-translated
 /// cart sheet to inspect/edit items, and continue to checkout (Rincian).
 class AddTransactionScreen extends StatefulWidget {
-  const AddTransactionScreen({super.key});
+  const AddTransactionScreen({super.key, this.scanHandler});
+
+  /// Optional override for barcode scanning (used by tests).
+  final BarcodeScanHandler? scanHandler;
 
   @override
   State<AddTransactionScreen> createState() => _AddTransactionScreenState();
@@ -185,6 +190,59 @@ class _AddTransactionScreenState extends State<AddTransactionScreen>
     state.addToCart(product);
   }
 
+  Future<void> _scanBarcode(EcoState state) async {
+    final handler = widget.scanHandler ?? const CameraBarcodeScanHandler();
+    final code = await handler.scanBarcode(
+      context,
+      title: 'Pindai Barcode Produk',
+      subtitle: 'Arahkan kamera ke barcode produk untuk masuk keranjang',
+      playSound: state.scanSound,
+    );
+    if (code == null || code.trim().isEmpty || !mounted) return;
+    final trimmed = code.trim();
+    final match = BarcodeMatcher.findProduct(state.products, trimmed);
+    if (match == null) {
+      setState(() {
+        _searchController.text = trimmed;
+        _query = trimmed;
+      });
+      showEcoSnack(
+        context,
+        'Produk dengan barcode "$trimmed" tidak ditemukan',
+      );
+      return;
+    }
+
+    final variant = match.variant;
+    if (variant != null) {
+      if (state.isFractionUnit(variant.unit)) {
+        final qty = await _promptQty(
+          match.product,
+          variant: variant,
+          isFraction: true,
+          useDecimal: state.useDecimal,
+        );
+        if (qty != null && qty > 0 && mounted) {
+          state.addToCart(match.product, variant: variant, qty: qty);
+        }
+      } else {
+        state.addToCart(match.product, variant: variant);
+        showEcoSnack(
+          context,
+          '${match.product.name} (${variant.name}) ditambahkan',
+        );
+      }
+      return;
+    }
+
+    await _onTapProduct(state, match.product);
+    if (!mounted) return;
+    if (!(match.product.hasVariants && match.product.variants.isNotEmpty) &&
+        !state.isFractionUnit(match.product.unit)) {
+      showEcoSnack(context, '${match.product.name} ditambahkan');
+    }
+  }
+
   void _saveDraft() {
     final state = EcoScope.read(context);
     if (!state.hasCartItems) {
@@ -225,7 +283,13 @@ class _AddTransactionScreenState extends State<AddTransactionScreen>
       if (query.isEmpty) return true;
       return product.name.toLowerCase().contains(query) ||
           product.sku.toLowerCase().contains(query) ||
-          product.category.toLowerCase().contains(query);
+          product.barcode.toLowerCase().contains(query) ||
+          product.category.toLowerCase().contains(query) ||
+          product.variants.any(
+            (v) =>
+                v.barcode.toLowerCase().contains(query) ||
+                v.sku.toLowerCase().contains(query),
+          );
     }).toList();
     final items = state.cart;
 
@@ -281,12 +345,12 @@ class _AddTransactionScreenState extends State<AddTransactionScreen>
                                 ),
                                 actions: [
                                   EcoIconButton(
+                                    key: const ValueKey(
+                                      'scan-transaction-barcode',
+                                    ),
                                     icon: Icons.qr_code_scanner_rounded,
                                     tooltip: 'Pindai barcode',
-                                    onTap: () => showEcoSnack(
-                                      context,
-                                      'Pemindaian barcode belum tersedia pada demo UI ini',
-                                    ),
+                                    onTap: () => _scanBarcode(state),
                                   ),
                                 ],
                               ),
@@ -521,20 +585,26 @@ class _AddProductRow extends StatelessWidget {
                 Stack(
                   clipBehavior: Clip.none,
                   children: [
-                    Container(
+                    EcoMediaImage(
+                      imageKey: product.imageKey,
                       width: 40,
                       height: 40,
-                      decoration: BoxDecoration(
-                        color: EcoColors.cover,
-                        borderRadius: BorderRadius.circular(11),
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        _productInitials(product.name),
-                        style: ecoText(
-                          size: 14.5,
-                          weight: FontWeight.w500,
-                          color: const Color(0xFF5C5C5C),
+                      borderRadius: BorderRadius.circular(11),
+                      fallbackBuilder: (_) => Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: EcoColors.cover,
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          _productInitials(product.name),
+                          style: ecoText(
+                            size: 14.5,
+                            weight: FontWeight.w500,
+                            color: const Color(0xFF5C5C5C),
+                          ),
                         ),
                       ),
                     ),

@@ -101,6 +101,33 @@ class SyncOutboxMapper {
       return OutboxExpansion(outboxRow: row, ops: const []);
     }
 
+    if (row.entityType == 'app_settings' &&
+        (op == 'UPSERT' || op == 'INSERT')) {
+      final setting = await (db.select(db.appSettings)
+            ..where((t) => t.key.equals(row.entityId)))
+          .getSingleOrNull();
+      if (setting != null) {
+        return OutboxExpansion(
+          outboxRow: row,
+          ops: [
+            SyncPushOp(
+              opId: row.id,
+              entityType: 'app_settings',
+              entityId: setting.key,
+              operation: op,
+              clientUpdatedAt: setting.updatedAt,
+              payload: {
+                'key': setting.key,
+                'value': setting.value,
+                'updated_at': setting.updatedAt,
+                'device_id': _resolveDeviceId(setting.deviceId, deviceId),
+              },
+            ),
+          ],
+        );
+      }
+    }
+
     if (row.entityType == 'products' && (op == 'UPSERT' || op == 'INSERT')) {
       final prod = await (db.select(db.products)
             ..where((t) => t.id.equals(row.entityId)))

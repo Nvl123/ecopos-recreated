@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../data/media/media_service.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/eco_media_image.dart';
 
 /// Struk settings screen with UMUM, ATAS, BAWAH, and LIHAT CONTOH tabs.
 class ReceiptSettingsScreen extends StatefulWidget {
@@ -33,6 +35,8 @@ class _ReceiptSettingsScreenState extends State<ReceiptSettingsScreen> {
   late String _signature;
   late bool _showPrintDate;
   late bool _showTotalItems;
+  String _storeLogoKey = '';
+  bool _isSavingLogo = false;
 
   @override
   void didChangeDependencies() {
@@ -57,6 +61,7 @@ class _ReceiptSettingsScreenState extends State<ReceiptSettingsScreen> {
       _signature = state.receiptSignature;
       _showPrintDate = state.receiptShowPrintDate;
       _showTotalItems = state.receiptShowTotalItems;
+      _storeLogoKey = state.receiptStoreLogoKey;
     }
   }
 
@@ -122,6 +127,45 @@ class _ReceiptSettingsScreenState extends State<ReceiptSettingsScreen> {
     );
   }
 
+  Future<void> _pickStoreLogo() async {
+    if (_isSavingLogo) return;
+    final choice = await showMediaSourceSheet(
+      context,
+      title: 'Logo Toko',
+      hasExistingImage: _storeLogoKey.isNotEmpty,
+    );
+    if (choice == null || !mounted) return;
+    if (choice == MediaSourceChoice.remove) {
+      setState(() => _storeLogoKey = '');
+      return;
+    }
+
+    final state = EcoScope.read(context);
+    setState(() => _isSavingLogo = true);
+    try {
+      final result = await state.media.pickAndSaveImage(
+        source: choice == MediaSourceChoice.camera
+            ? MediaImageSource.camera
+            : MediaImageSource.gallery,
+        purpose: MediaPurpose.logo,
+      );
+      if (result == null || !mounted) return;
+      setState(() => _storeLogoKey = result.key);
+      showEcoSnack(
+        context,
+        result.uploadedToCloud
+            ? 'Logo toko diunggah (${result.width} x ${result.height} px)'
+            : 'Logo disimpan lokal (${result.width} x ${result.height} px)',
+      );
+    } on MediaException catch (error) {
+      if (mounted) showEcoSnack(context, error.message);
+    } catch (_) {
+      if (mounted) showEcoSnack(context, 'Gagal memilih logo toko');
+    } finally {
+      if (mounted) setState(() => _isSavingLogo = false);
+    }
+  }
+
   void _save() {
     final state = EcoScope.read(context);
     state.setSetting(() {
@@ -131,6 +175,7 @@ class _ReceiptSettingsScreenState extends State<ReceiptSettingsScreen> {
       state.receiptPrintCustomerPhone = _printCustomerPhone;
       state.receiptPrintCustomerAddress = _printCustomerAddress;
       state.receiptStoreName = _storeNameCtrl.text.trim();
+      state.receiptStoreLogoKey = _storeLogoKey;
       state.receiptStoreAddress1 = _storeAddr1Ctrl.text.trim();
       state.receiptStoreAddress2 = _storeAddr2Ctrl.text.trim();
       state.receiptStorePhone = _storePhoneCtrl.text.trim();
@@ -324,19 +369,60 @@ class _ReceiptSettingsScreenState extends State<ReceiptSettingsScreen> {
                 borderRadius: BorderRadius.circular(8),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
-                  onTap: () => showEcoSnack(
-                    context,
-                    'Pilih logo toko belum tersedia pada demo UI ini',
-                  ),
-                  child: const SizedBox(
+                  key: const ValueKey('pick-store-logo'),
+                  onTap: _pickStoreLogo,
+                  child: SizedBox(
                     width: 200,
                     height: 110,
-                    child: Center(
-                      child: Icon(
-                        Icons.add_photo_alternate_rounded,
-                        size: 34,
-                        color: EcoColors.greenDeep,
-                      ),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        EcoMediaImage(
+                          imageKey: _storeLogoKey,
+                          width: 200,
+                          height: 110,
+                          fit: BoxFit.contain,
+                          fallbackBuilder: (_) => const Center(
+                            child: Icon(
+                              Icons.add_photo_alternate_rounded,
+                              size: 34,
+                              color: EcoColors.greenDeep,
+                            ),
+                          ),
+                        ),
+                        if (_storeLogoKey.isNotEmpty && !_isSavingLogo)
+                          Positioned(
+                            right: 6,
+                            bottom: 6,
+                            child: Container(
+                              width: 28,
+                              height: 28,
+                              decoration: BoxDecoration(
+                                color: Colors.black54,
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: const Icon(
+                                Icons.edit_rounded,
+                                size: 16,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        if (_isSavingLogo)
+                          const ColoredBox(
+                            color: Colors.black38,
+                            child: Center(
+                              child: SizedBox(
+                                width: 24,
+                                height: 24,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.5,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                 ),
@@ -554,6 +640,22 @@ class _ReceiptSettingsScreenState extends State<ReceiptSettingsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (_storeLogoKey.isNotEmpty) ...[
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: 180,
+                      maxHeight: 75,
+                    ),
+                    child: EcoMediaImage(
+                      imageKey: _storeLogoKey,
+                      fit: BoxFit.contain,
+                      fallbackBuilder: (_) => const SizedBox.shrink(),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
               if (storeName.isNotEmpty) ...[
                 Text(
                   storeName.toUpperCase(),

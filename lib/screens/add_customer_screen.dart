@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../data/hardware/barcode_scan_service.dart';
 import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
@@ -7,9 +8,12 @@ import '../widgets/common.dart';
 
 /// Tambah Pelanggan / Ubah Pelanggan form screen.
 class AddCustomerScreen extends StatefulWidget {
-  const AddCustomerScreen({super.key, this.customer});
+  const AddCustomerScreen({super.key, this.customer, this.scanHandler});
 
   final Customer? customer;
+
+  /// Optional override for barcode scanning (used by tests).
+  final BarcodeScanHandler? scanHandler;
 
   @override
   State<AddCustomerScreen> createState() => _AddCustomerScreenState();
@@ -59,6 +63,20 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
     EcoScope.read(context).removeCustomer(c.id);
     Navigator.of(context).pop();
     showEcoSnack(context, 'Pelanggan "${c.name}" dihapus');
+  }
+
+  Future<void> _scanBarcode() async {
+    final state = EcoScope.read(context);
+    final handler = widget.scanHandler ?? const CameraBarcodeScanHandler();
+    final code = await handler.scanBarcode(
+      context,
+      title: 'Pindai Barcode Pelanggan',
+      playSound: state.scanSound,
+    );
+    if (code == null || code.trim().isEmpty || !mounted) return;
+    final trimmed = code.trim();
+    setState(() => _barcodeCtrl.text = trimmed);
+    showEcoSnack(context, 'Barcode "$trimmed" dipindai');
   }
 
   void _save() {
@@ -171,11 +189,9 @@ class _AddCustomerScreenState extends State<AddCustomerScreen> {
                   ),
                   const SizedBox(width: 8),
                   InkWell(
+                    key: const ValueKey('scan-customer-barcode'),
                     borderRadius: BorderRadius.circular(14),
-                    onTap: () => showEcoSnack(
-                      context,
-                      'Pindai barcode pelanggan belum tersedia pada demo UI ini',
-                    ),
+                    onTap: _scanBarcode,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 6,

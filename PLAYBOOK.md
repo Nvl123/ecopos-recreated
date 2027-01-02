@@ -42,8 +42,8 @@ Setiap kali sebuah sub-fase selesai (`[x]`) atau item sub-fase di Bagian 5 ditam
 
 ## 2. Dashboard Progress
 
-> **Total Penyelesaian Proyek:** **80.6%** (`29/36` sub-fase selesai · `5/7` fase penuh)  
-> Progress: `[████████████████░░░░] 80.6%`
+> **Total Penyelesaian Proyek:** **86.1%** (`31/36` sub-fase selesai · `5/7` fase penuh)  
+> Progress: `[█████████████████░░░] 86.1%`
 
 | Fase | Judul | Status | Progress | Ketergantungan |
 | --- | --- | --- | --- | --- |
@@ -52,9 +52,9 @@ Setiap kali sebuah sub-fase selesai (`[x]`) atau item sub-fase di Bagian 5 ditam
 | **Fase 2** | Logika Bisnis Kasir Lengkap (Core POS Engine) | Selesai | **100%** (7/7) | Fase 1 |
 | **Fase 3** | Backend Pusat Cloudflare (Workers + D1 + R2) & Multi-Device Sync | Selesai | **100%** (6/6) | Fase 1, Fase 2 |
 | **Fase 4** | Impor & Ekspor Excel (XLSX) | Selesai | **100%** (2/2) | Fase 2 |
-| **Fase 5** | Integrasi Hardware & Fitur Native Android | Belum mulai | **0%** (0/4) | Fase 2, Fase 3 |
+| **Fase 5** | Integrasi Hardware & Fitur Native Android | Berjalan | **50%** (2/4) | Fase 2, Fase 3 |
 | **Fase 6** | Pencadangan, Tema Dinamis & Rilis Produksi | Belum mulai | **0%** (0/3) | Fase 3, Fase 5 |
-| **TOTAL** | **Keseluruhan Proyek (Fase 0 – Fase 6)** | **Berjalan** | **80.6%** (29/36) | 5/7 fase penuh |
+| **TOTAL** | **Keseluruhan Proyek (Fase 0 – Fase 6)** | **Berjalan** | **86.1%** (31/36) | 5/7 fase penuh |
 
 ---
 
@@ -236,8 +236,8 @@ Acuan riil dari dataset `ecopos-database`: **`ecopos_products.csv`** (**5.193 ba
 ---
 
 ### Fase 5 — Integrasi Hardware & Fitur Native Android
-- [ ] **5.1** **Kamera Scanner Barcode** (`mobile_scanner`): aktifkan tombol `Pindai` di **Tambah Transaksi**, **Ubah Produk**, dan **Tambah Pelanggan** + efek suara saat `Suara saat memindai` aktif.
-- [ ] **5.2** **Gambar Produk & Logo Toko** (`image_picker` + kompresi WebP; resize logo toko maks. `300 x 150 px`): simpan cache lokal, tampilkan di daftar/kartu produk & preview struk, lalu upload ke **Cloudflare R2** agar gambar tampil di semua perangkat.
+- [x] **5.1** **Kamera Scanner Barcode** (`mobile_scanner`): aktifkan tombol `Pindai` di **Tambah Transaksi**, **Ubah Produk**, dan **Tambah Pelanggan** + efek suara saat `Suara saat memindai` aktif.
+- [x] **5.2** **Gambar Produk & Logo Toko** (`image_picker` + kompresi WebP; resize logo toko maks. `300 x 150 px`): simpan cache lokal, tampilkan di daftar/kartu produk & preview struk, lalu upload ke **Cloudflare R2** agar gambar tampil di semua perangkat.
 - [ ] **5.3** **Impor Kontak HP Nyata** (`flutter_contacts`): izin runtime Android, baca kontak asli di `ImportContactsScreen`, dan simpan ke tabel `customers`.
 - [ ] **5.4** **Printer Thermal Bluetooth ESC/POS (58mm/80mm)**:
   - Scan, pairing, simpan, dan uji cetak di `PrinterScreen` (simpan daftar printer di tabel lokal `printers`).
@@ -309,3 +309,5 @@ Acuan riil dari dataset `ecopos-database`: **`ecopos_products.csv`** (**5.193 ba
 | 2027-01-02 | - | Fase 3.6 | Uji konkuren 2 perangkat Flutter (`test/multi_device_concurrency_test.dart`, `test/support/fake_cloud_sync_server.dart`) & backend D1 (`backend/test/concurrency.test.ts`): transaksi lintas perangkat tanpa duplikasi, penjualan offline simultan (`10 - 2 - 1 = 7`), edit harga offline + jual offline, kasbon/pelunasan & batal restock, produk bervarian, serta revoke perangkat; menemukan & memperbaiki 3 edge case nyata (tie-breaker urutan parent-child outbox, pengurangan delta pending pada `initialStock` di `SyncOutboxMapper`, dan menjaga `updatedAt` tidak ter-bump saat perubahan stok delta di `TransactionRepository`/`ProductRepository`); `flutter analyze` bersih, `107/107` `flutter test` lulus, backend `typecheck` bersih, `34/34` Vitest lulus & `wrangler deploy --dry-run` OK - **Fase 3 selesai 100%** |
 | 2027-01-02 | - | Fase 4.1 | Ekspor data transaksi nyata (`lib/domain/transaction_export.dart`): workbook `.xlsx` via `excel` dengan sheet `Transaksi` + sheet opsional `Rincian Produk`, filter rentang tanggal inklusif, pengecualian transaksi `EXPENSE`, ringkasan jumlah transaksi/total di `ExportDataScreen`, tanggal awal/akhir dinamis, simpan sementara + bagikan via `share_plus` (`lib/data/export/transaction_export_handler.dart`), dan arsip opsional ke R2 lewat endpoint `POST /exports` + `CloudExportApi` (`lib/data/cloud/cloud_export_api.dart`, validasi MIME/header XLSX/maks. 10 MB, isolasi `store_id`); 7 test Flutter baru (`test/export_data_test.dart`) & 2 test backend baru (`media.test.ts`), `flutter analyze` bersih, `114/114` `flutter test` lulus, backend `typecheck` bersih & `36/36` Vitest lulus |
 | 2027-01-02 | - | Fase 4.2 | Impor produk nyata (`lib/domain/product_import.dart`): template XLSX 4 sheet (`product`, `product_variant`, `product_wholesale`, `product_option`) + tombol `UNDUH CONTOH` via `share_plus` (`lib/data/import/product_import_handler.dart`), `CARI` via `file_picker` untuk `.xlsx` & `.csv` 12 kolom, parser/validator harga ribuan-koma & desimal, SKU kosong fallback `name`, `featured`/`unlimited` `yes`/`no`, kategori kosong → `Tanpa Kategori`, auto-create kategori/satuan, penolakan formula, preview baris valid/error di tab `PRODUK` + konfirmasi `LANJUT`, lalu batch upsert SQLite + relasi anak & `sync_outbox` (`ProductRepository.upsertBatch`, `EcoState.importProducts`); 10 test baru (`test/product_import_test.dart`), `flutter analyze` bersih, `124/124` `flutter test` lulus - **Fase 4 selesai 100%** |
+| 2027-01-02 | - | Fase 5.1 | Kamera scanner barcode nyata (`mobile_scanner ^7.5.1` + izin `CAMERA` di `AndroidManifest.xml`): `BarcodeScanService` (`BarcodeMatcher` produk/varian/SKU/pelanggan, `SystemScanFeedbackPlayer` mengikuti `state.scanSound`, `CameraBarcodeScanHandler`), `BarcodeScannerScreen` (torch, switch camera, anti-duplikat, dialog `INPUT MANUAL`), wiring tombol `Pindai` di `AddTransactionScreen` (+ pencarian barcode/varian), `EditProductScreen`, & `AddCustomerScreen`; 6 test baru (`test/barcode_scanner_test.dart`), `flutter analyze` bersih & `130/130` `flutter test` lulus |
+| 2027-01-02 | - | Fase 5.2 | Gambar produk & logo toko nyata (`image_picker`, `flutter_image_compress`): `CloudMediaApi` (`POST /media/upload`, `GET/DELETE /media/:key` R2), `MediaCacheStore` (LRU memori + berkas `<appDocs>/eco_media/`), `MediaService` (kompresi WebP Android/iOS + fallback PNG `dart:ui`, resize logo ≤ `300 x 150 px` & produk ≤ `800 x 800 px`, fallback offline `local_*` + auto-upload sebelum push di `SyncController`), hidrasi `app_settings` di `SyncOutboxMapper`, widget `EcoMediaImage` + sheet kamera/galeri/hapus, wiring di `EditProductScreen`, `ProductsScreen`, `AddTransactionScreen`, `ReceiptSettingsScreen` (`receiptStoreLogoKey` + preview tab `LIHAT CONTOH`), & `ReceiptDialog`; 6 test baru (`test/media_service_test.dart`), `flutter analyze` bersih & `136/136` `flutter test` lulus |

@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../domain/numbering_generator.dart';
 import '../models.dart';
+import '../state.dart';
 import '../theme.dart';
 import '../utils/format.dart';
 import 'common.dart';
+import 'eco_media_image.dart';
 
 /// Shows a printable-looking receipt preview for [record].
 Future<void> showReceiptDialog(BuildContext context, TransactionRecord record) {
@@ -50,9 +52,26 @@ class _ReceiptBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const dark = Color(0xFF3D3D3D);
+    final storeLogoKey = EcoScope.of(context).receiptStoreLogoKey;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (storeLogoKey.isNotEmpty) ...[
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: 180,
+                maxHeight: 75,
+              ),
+              child: EcoMediaImage(
+                imageKey: storeLogoKey,
+                fit: BoxFit.contain,
+                fallbackBuilder: (_) => const SizedBox.shrink(),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
         Center(
           child: Text(
             'ECO POS',

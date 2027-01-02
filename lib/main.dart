@@ -8,6 +8,8 @@ import 'data/cloud/cloud_auth_api.dart';
 import 'data/cloud/cloud_auth_controller.dart';
 import 'data/cloud/session_store.dart';
 import 'data/local/app_database.dart';
+import 'data/media/media_cache_store.dart';
+import 'data/media/media_service.dart';
 import 'data/repositories/repositories.dart';
 import 'data/sync/connectivity_monitor.dart';
 import 'data/sync/sync_controller.dart';
@@ -36,11 +38,16 @@ Future<void> main() async {
       api: CloudAuthApi(),
       sessionStore: const SecureSessionStore(),
     );
+    final media = MediaService(
+      auth: auth,
+      cache: FileMediaCacheStore(),
+    );
     late final EcoState appState;
     final sync = SyncController(
       auth: auth,
       repositories: repositories,
       connectivity: PluginConnectivityMonitor(),
+      onBeforePush: media.uploadPendingLocalMedia,
       onRemoteDataApplied: () => appState.reloadFromDatabase(),
     );
     appState = EcoState(
@@ -48,6 +55,7 @@ Future<void> main() async {
       closeDatabaseOnDispose: true,
       auth: auth,
       sync: sync,
+      media: media,
     );
     state = appState;
     await state.initialize();

@@ -80,3 +80,35 @@ Endpoint Sync & Media (Fase 3.4, wajib Bearer token):
    ```bash
    npm run deploy
    ```
+
+## Impor Massal CSV dari PC
+
+Untuk mengunggah katalog besar (mis. `hasil.csv` berisi 5.236 produk) langsung ke Cloudflare D1 tanpa lewat HP:
+
+```bash
+cd backend
+# Cek hasil parsing terlebih dahulu (tanpa login / tanpa mengirim data)
+npm run import:csv -- --file "C:\Users\ASUS\Documents\GitHub\ecopos-database\hasil.csv" --dry-run
+
+# Rekomendasi untuk 5.000+ produk: mode langsung D1 via Wrangler SQL (cepat & bebas error 503 Worker)
+npm run import:csv -- --file "C:\Users\ASUS\Documents\GitHub\ecopos-database\hasil.csv" --duplicates keep-all --direct-d1 --email nama@toko.com
+
+# Mode HTTP API (default chunk 25, delay 250ms, retry 6x, mendukung resume --start-batch)
+npm run import:csv -- --file "C:\Users\ASUS\Documents\GitHub\ecopos-database\hasil.csv" --chunk-size 25 --delay-ms 250 --start-batch 1
+```
+
+Tambahkan `--duplicates keep-all` bila ingin mempertahankan semua baris tanpa SKU yang namanya kembar (default: `dedup`, mengambil baris terbaru). Pada mode `--direct-d1`, akun toko harus sudah terdaftar terlebih dahulu; nilai `stock` produk yang sudah ada dipertahankan saat konflik (selaras dengan `POST /sync/push`). Pada mode HTTP, sesi sementara CLI otomatis di-logout setelah selesai.
+
+## Reset Kata Sandi Akun Toko (Admin CLI)
+
+Jika pemilik toko lupa kata sandi, perbarui `password_hash` langsung di Cloudflare D1 (kompatibel dengan `PBKDF2-SHA256` di `src/lib/crypto.ts`):
+
+```bash
+cd backend
+npm run reset:password -- --email nama@toko.com
+
+# Opsional: cabut seluruh sesi perangkat aktif setelah reset kata sandi
+npm run reset:password -- --email nama@toko.com --revoke-devices
+```
+
+Tambahkan `--local` bila menargetkan database D1 lokal (`wrangler dev`). Script meminta kata sandi baru secara tersembunyi di terminal dan tidak pernah mencatat kata sandi maupun hash ke log.

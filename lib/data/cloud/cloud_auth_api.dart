@@ -34,10 +34,15 @@ class CloudAuthApi {
        _ownsClient = client == null,
        baseUrl = _normalizeBaseUrl(baseUrl ?? defaultBaseUrl);
 
-  static const String defaultBaseUrl = String.fromEnvironment(
+  static const String _envEcoApiBaseUrl = String.fromEnvironment(
     'ECO_API_BASE_URL',
-    defaultValue: 'http://localhost:8787',
   );
+  static const String _envApiBaseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+  );
+  static const String defaultBaseUrl = _envEcoApiBaseUrl != ''
+      ? _envEcoApiBaseUrl
+      : (_envApiBaseUrl != '' ? _envApiBaseUrl : 'http://localhost:8787');
 
   final http.Client _client;
   final bool _ownsClient;
