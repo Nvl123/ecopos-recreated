@@ -415,10 +415,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Tambah Satuan'), findsOneWidget);
     expect(
-      find.descendant(
-        of: find.byType(Dialog),
-        matching: find.text('Pecahan'),
-      ),
+      find.descendant(of: find.byType(Dialog), matching: find.text('Pecahan')),
       findsOneWidget,
     );
     await tester.enterText(find.byType(TextField), 'liter');
@@ -435,17 +432,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('UNDUH CONTOH'), findsOneWidget);
     expect(find.text('Tidak ada'), findsOneWidget);
-    await tester.tap(find.text('CARI'));
+    await tester.tap(find.text('PRODUK'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('contoh_produk.xlsx'));
-    await tester.pumpAndSettle();
-    expect(find.text('contoh_produk.xlsx'), findsOneWidget);
-    await tester.tap(find.text('LANJUT'));
-    await tester.pumpAndSettle();
-    expect(find.text('Impor Produk'), findsWidgets);
-    await tester.tap(find.text('Impor'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Impor selesai'), findsOneWidget);
+    expect(find.text('Belum Ada Berkas Dipilih'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.arrow_back_rounded));
     await tester.pumpAndSettle();
     await _dismissSnack(tester);
@@ -572,8 +561,9 @@ void main() {
     expect(find.text('Tidak Ada Data'), findsWidgets);
   });
 
-  testWidgets('keranjang swipe ringan tampil kartu hijau dan bisa ubah qty',
-      (tester) async {
+  testWidgets('keranjang swipe ringan tampil kartu hijau dan bisa ubah qty', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(360, 704);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);

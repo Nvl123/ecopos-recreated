@@ -15,9 +15,9 @@ class ProductRepository {
   static const String defaultCategory = 'Tanpa Kategori';
 
   Future<Map<String, String>> _categoryNameById() async {
-    final rows = await (db.select(db.categories)
-          ..where((t) => t.deletedAt.isNull()))
-        .get();
+    final rows = await (db.select(
+      db.categories,
+    )..where((t) => t.deletedAt.isNull())).get();
     return {for (final r in rows) r.id: r.name};
   }
 
@@ -25,12 +25,14 @@ class ProductRepository {
     List<String> productIds,
   ) async {
     if (productIds.isEmpty) return const {};
-    final rows = await (db.select(db.productOptions)
-          ..where((t) => t.productId.isIn(productIds) & t.deletedAt.isNull()))
-        .get();
+    final rows = await (db.select(
+      db.productOptions,
+    )..where((t) => t.productId.isIn(productIds) & t.deletedAt.isNull())).get();
     final map = <String, List<ProductOption>>{};
     for (final row in rows) {
-      map.putIfAbsent(row.productId, () => []).add(
+      map
+          .putIfAbsent(row.productId, () => [])
+          .add(
             ProductOption(
               id: row.id,
               name: row.name,
@@ -47,15 +49,19 @@ class ProductRepository {
     List<String> productIds,
   ) async {
     if (productIds.isEmpty) return const {};
-    final rows = await (db.select(db.productVariants)
-          ..where(
-            (t) => t.parentProductId.isIn(productIds) & t.deletedAt.isNull(),
-          )
-          ..orderBy([(t) => OrderingTerm.asc(t.name)]))
-        .get();
+    final rows =
+        await (db.select(db.productVariants)
+              ..where(
+                (t) =>
+                    t.parentProductId.isIn(productIds) & t.deletedAt.isNull(),
+              )
+              ..orderBy([(t) => OrderingTerm.asc(t.name)]))
+            .get();
     final map = <String, List<ProductVariant>>{};
     for (final row in rows) {
-      map.putIfAbsent(row.parentProductId, () => []).add(
+      map
+          .putIfAbsent(row.parentProductId, () => [])
+          .add(
             ProductVariant(
               id: row.id,
               name: row.name,
@@ -78,15 +84,20 @@ class ProductRepository {
     List<String> productIds,
   ) async {
     if (productIds.isEmpty) return const {};
-    final rows = await (db.select(db.productWholesales)
-          ..where((t) => t.productId.isIn(productIds) & t.deletedAt.isNull())
-          ..orderBy([(t) => OrderingTerm.asc(t.minimumQty)]))
-        .get();
+    final rows =
+        await (db.select(db.productWholesales)
+              ..where(
+                (t) => t.productId.isIn(productIds) & t.deletedAt.isNull(),
+              )
+              ..orderBy([(t) => OrderingTerm.asc(t.minimumQty)]))
+            .get();
     final map = <String, List<ProductWholesale>>{};
     for (final row in rows) {
       final pid = row.productId;
       if (pid == null) continue;
-      map.putIfAbsent(pid, () => []).add(
+      map
+          .putIfAbsent(pid, () => [])
+          .add(
             ProductWholesale(
               id: row.id,
               minimumQty: row.minimumQty,
@@ -105,13 +116,16 @@ class ProductRepository {
     required Map<String, List<ProductVariant>> variantsMap,
     required Map<String, List<ProductWholesale>> wholesalesMap,
   }) {
-    final catName =
-        row.categoryId == null ? defaultCategory : categoryNames[row.categoryId];
+    final catName = row.categoryId == null
+        ? defaultCategory
+        : categoryNames[row.categoryId];
     return Product(
       id: row.id,
       name: row.name,
       sku: row.sku ?? '',
-      category: (catName == null || catName.isEmpty) ? defaultCategory : catName,
+      category: (catName == null || catName.isEmpty)
+          ? defaultCategory
+          : catName,
       price: row.salesPrice.round(),
       unit: row.unit,
       stock: row.stock,
@@ -160,9 +174,9 @@ class ProductRepository {
       if (trimmedCat == defaultCategory) {
         stmt.where((t) => t.categoryId.isNull());
       } else {
-        final cats = await (db.select(db.categories)
-              ..where((t) => t.deletedAt.isNull()))
-            .get();
+        final cats = await (db.select(
+          db.categories,
+        )..where((t) => t.deletedAt.isNull())).get();
         final match = cats.where(
           (c) => c.name.trim().toLowerCase() == trimmedCat.toLowerCase(),
         );
@@ -227,9 +241,9 @@ class ProductRepository {
   }
 
   Future<Product?> getById(String id) async {
-    final row = await (db.select(db.products)
-          ..where((t) => t.id.equals(id) & t.deletedAt.isNull()))
-        .getSingleOrNull();
+    final row = await (db.select(
+      db.products,
+    )..where((t) => t.id.equals(id) & t.deletedAt.isNull())).getSingleOrNull();
     if (row == null) return null;
     final categoryNames = await _categoryNameById();
     final optionsMap = await _optionsByProductIds([row.id]);
@@ -247,9 +261,10 @@ class ProductRepository {
   Future<Product?> findBySku(String sku) async {
     final trimmed = sku.trim();
     if (trimmed.isEmpty) return null;
-    final row = await (db.select(db.products)
-          ..where((t) => t.sku.equals(trimmed) & t.deletedAt.isNull()))
-        .getSingleOrNull();
+    final row =
+        await (db.select(db.products)
+              ..where((t) => t.sku.equals(trimmed) & t.deletedAt.isNull()))
+            .getSingleOrNull();
     if (row == null) return null;
     final categoryNames = await _categoryNameById();
     final optionsMap = await _optionsByProductIds([row.id]);
@@ -267,9 +282,10 @@ class ProductRepository {
   Future<Product?> findByBarcode(String barcode) async {
     final trimmed = barcode.trim();
     if (trimmed.isEmpty) return null;
-    final row = await (db.select(db.products)
-          ..where((t) => t.barcode.equals(trimmed) & t.deletedAt.isNull()))
-        .getSingleOrNull();
+    final row =
+        await (db.select(db.products)
+              ..where((t) => t.barcode.equals(trimmed) & t.deletedAt.isNull()))
+            .getSingleOrNull();
     if (row == null) return null;
     final categoryNames = await _categoryNameById();
     final optionsMap = await _optionsByProductIds([row.id]);
@@ -291,7 +307,8 @@ class ProductRepository {
     required bool autoCreate,
   }) async {
     final trimmed = categoryName.trim();
-    if (trimmed.isEmpty || trimmed.toLowerCase() == defaultCategory.toLowerCase()) {
+    if (trimmed.isEmpty ||
+        trimmed.toLowerCase() == defaultCategory.toLowerCase()) {
       return null;
     }
     final key = trimmed.toLowerCase();
@@ -300,7 +317,9 @@ class ProductRepository {
     if (!autoCreate) return null;
 
     final id = newId();
-    await db.into(db.categories).insert(
+    await db
+        .into(db.categories)
+        .insert(
           CategoriesCompanion.insert(
             id: id,
             name: trimmed,
@@ -313,27 +332,46 @@ class ProductRepository {
     return id;
   }
 
-  Future<void> _ensureUnit(
+  Future<bool> _ensureUnit(
     String unitName, {
     required Set<String> existingUnitLowerNames,
     required int ts,
     required bool autoCreate,
+    bool recordOutbox = false,
   }) async {
     final trimmed = unitName.trim();
-    if (trimmed.isEmpty) return;
+    if (trimmed.isEmpty) return false;
     final key = trimmed.toLowerCase();
-    if (existingUnitLowerNames.contains(key)) return;
-    if (!autoCreate) return;
+    if (existingUnitLowerNames.contains(key)) return false;
+    if (!autoCreate) return false;
 
-    await db.into(db.units).insert(
+    final id = newId();
+    await db
+        .into(db.units)
+        .insert(
           UnitsCompanion.insert(
-            id: newId(),
+            id: id,
             name: trimmed,
             isFraction: const Value(false),
             updatedAt: ts,
           ),
         );
     existingUnitLowerNames.add(key);
+    if (recordOutbox) {
+      await recordSyncOutbox(
+        db,
+        entityType: 'units',
+        entityId: id,
+        operation: 'UPSERT',
+        payload: {
+          'id': id,
+          'name': trimmed,
+          'is_fraction': false,
+          'updated_at': ts,
+        },
+      );
+    }
+    return true;
   }
 
   Future<void> upsert(
@@ -343,15 +381,15 @@ class ProductRepository {
   }) async {
     final ts = nowMs();
     await db.transaction(() async {
-      final cats = await (db.select(db.categories)
-            ..where((t) => t.deletedAt.isNull()))
-          .get();
+      final cats = await (db.select(
+        db.categories,
+      )..where((t) => t.deletedAt.isNull())).get();
       final catIdByLower = {
         for (final c in cats) c.name.trim().toLowerCase(): c.id,
       };
-      final units = await (db.select(db.units)
-            ..where((t) => t.deletedAt.isNull()))
-          .get();
+      final units = await (db.select(
+        db.units,
+      )..where((t) => t.deletedAt.isNull())).get();
       final unitLower = {for (final u in units) u.name.trim().toLowerCase()};
 
       final categoryId = await _ensureCategoryId(
@@ -368,10 +406,13 @@ class ProductRepository {
       );
 
       final skuVal = product.sku.trim().isEmpty ? null : product.sku.trim();
-      final barcodeVal =
-          product.barcode.trim().isEmpty ? null : product.barcode.trim();
+      final barcodeVal = product.barcode.trim().isEmpty
+          ? null
+          : product.barcode.trim();
 
-      await db.into(db.products).insertOnConflictUpdate(
+      await db
+          .into(db.products)
+          .insertOnConflictUpdate(
             ProductsCompanion.insert(
               id: product.id,
               name: product.name.trim(),
@@ -396,16 +437,15 @@ class ProductRepository {
           );
 
       // Sync product options cleanly.
-      await (db.update(db.productOptions)
-            ..where((t) => t.productId.equals(product.id)))
-          .write(
-        ProductOptionsCompanion(
-          deletedAt: Value(ts),
-          updatedAt: Value(ts),
-        ),
+      await (db.update(
+        db.productOptions,
+      )..where((t) => t.productId.equals(product.id))).write(
+        ProductOptionsCompanion(deletedAt: Value(ts), updatedAt: Value(ts)),
       );
       for (final opt in product.options) {
-        await db.into(db.productOptions).insertOnConflictUpdate(
+        await db
+            .into(db.productOptions)
+            .insertOnConflictUpdate(
               ProductOptionsCompanion.insert(
                 id: opt.id,
                 productId: product.id,
@@ -421,26 +461,21 @@ class ProductRepository {
       }
 
       // Sync variants before wholesales to satisfy FK constraints.
-      await (db.update(db.productWholesales)
-            ..where((t) => t.productId.equals(product.id)))
-          .write(
-        ProductWholesalesCompanion(
-          deletedAt: Value(ts),
-          updatedAt: Value(ts),
-        ),
+      await (db.update(
+        db.productWholesales,
+      )..where((t) => t.productId.equals(product.id))).write(
+        ProductWholesalesCompanion(deletedAt: Value(ts), updatedAt: Value(ts)),
       );
-      await (db.update(db.productVariants)
-            ..where((t) => t.parentProductId.equals(product.id)))
-          .write(
-        ProductVariantsCompanion(
-          deletedAt: Value(ts),
-          updatedAt: Value(ts),
-        ),
+      await (db.update(
+        db.productVariants,
+      )..where((t) => t.parentProductId.equals(product.id))).write(
+        ProductVariantsCompanion(deletedAt: Value(ts), updatedAt: Value(ts)),
       );
       for (final variant in product.variants) {
         final vSku = variant.sku.trim().isEmpty ? null : variant.sku.trim();
-        final vBarcode =
-            variant.barcode.trim().isEmpty ? null : variant.barcode.trim();
+        final vBarcode = variant.barcode.trim().isEmpty
+            ? null
+            : variant.barcode.trim();
         final vUnit = variant.unit.trim().isEmpty ? 'pcs' : variant.unit.trim();
         await _ensureUnit(
           vUnit,
@@ -448,7 +483,9 @@ class ProductRepository {
           ts: ts,
           autoCreate: autoCreateCategoryAndUnit,
         );
-        await db.into(db.productVariants).insertOnConflictUpdate(
+        await db
+            .into(db.productVariants)
+            .insertOnConflictUpdate(
               ProductVariantsCompanion.insert(
                 id: variant.id,
                 parentProductId: product.id,
@@ -469,7 +506,9 @@ class ProductRepository {
             );
       }
       for (final tier in product.wholesales) {
-        await db.into(db.productWholesales).insertOnConflictUpdate(
+        await db
+            .into(db.productWholesales)
+            .insertOnConflictUpdate(
               ProductWholesalesCompanion.insert(
                 id: tier.id,
                 productId: Value(product.id),
@@ -514,24 +553,28 @@ class ProductRepository {
   /// High-speed bulk upsert inside one SQLite transaction & batch, designed for
   /// importing 5,000+ rows from CSV/XLSX. Matches existing rows by non-empty
   /// `sku` first, then `name` (case-insensitive) when `sku` is empty.
+  ///
+  /// Also persists nested variants, wholesales, and options so the sync outbox
+  /// expansion can push the complete product tree to D1.
   Future<int> upsertBatch(
     List<Product> products, {
     bool autoCreateCategoriesAndUnits = true,
     bool recordOutbox = false,
+    bool recordUnitOutbox = false,
   }) async {
     if (products.isEmpty) return 0;
     final ts = nowMs();
 
     return db.transaction(() async {
-      final cats = await (db.select(db.categories)
-            ..where((t) => t.deletedAt.isNull()))
-          .get();
+      final cats = await (db.select(
+        db.categories,
+      )..where((t) => t.deletedAt.isNull())).get();
       final catIdByLower = {
         for (final c in cats) c.name.trim().toLowerCase(): c.id,
       };
-      final units = await (db.select(db.units)
-            ..where((t) => t.deletedAt.isNull()))
-          .get();
+      final units = await (db.select(
+        db.units,
+      )..where((t) => t.deletedAt.isNull())).get();
       final unitLower = {for (final u in units) u.name.trim().toLowerCase()};
 
       final existingRows = await db.select(db.products).get();
@@ -548,7 +591,11 @@ class ProductRepository {
       }
 
       final companions = <ProductsCompanion>[];
+      final variantCompanions = <ProductVariantsCompanion>[];
+      final wholesaleCompanions = <ProductWholesalesCompanion>[];
+      final optionCompanions = <ProductOptionsCompanion>[];
       final outboxCompanions = <SyncOutboxCompanion>[];
+      final resolvedIds = <String>[];
 
       for (var i = 0; i < products.length; i++) {
         final p = products[i];
@@ -570,6 +617,7 @@ class ProductRepository {
           existingUnitLowerNames: unitLower,
           ts: ts,
           autoCreate: autoCreateCategoriesAndUnits,
+          recordOutbox: recordUnitOutbox,
         );
 
         String resolvedId;
@@ -586,6 +634,7 @@ class ProductRepository {
         }
 
         existingIds.add(resolvedId);
+        resolvedIds.add(resolvedId);
         if (skuVal != null) existingIdBySku[skuVal.toLowerCase()] = resolvedId;
         existingIdByName[trimmedName.toLowerCase()] = resolvedId;
 
@@ -611,6 +660,73 @@ class ProductRepository {
           ),
         );
 
+        for (final variant in p.variants) {
+          final vSku = variant.sku.trim().isEmpty ? null : variant.sku.trim();
+          final vBarcode = variant.barcode.trim().isEmpty
+              ? null
+              : variant.barcode.trim();
+          final vUnit = variant.unit.trim().isEmpty
+              ? 'pcs'
+              : variant.unit.trim();
+          await _ensureUnit(
+            vUnit,
+            existingUnitLowerNames: unitLower,
+            ts: ts,
+            autoCreate: autoCreateCategoriesAndUnits,
+            recordOutbox: recordUnitOutbox,
+          );
+          variantCompanions.add(
+            ProductVariantsCompanion.insert(
+              id: variant.id,
+              parentProductId: resolvedId,
+              parentSku: Value(skuVal),
+              name: variant.name.trim(),
+              sku: Value(vSku),
+              barcode: Value(vBarcode),
+              salesPrice: Value(variant.price.toDouble()),
+              productCost: Value(variant.costPrice.toDouble()),
+              stock: Value(variant.stock),
+              warningLimit: Value(variant.warningLimit.toDouble()),
+              unit: Value(vUnit),
+              unlimited: Value(!variant.trackStock),
+              imageKey: Value(variant.imageKey),
+              updatedAt: ts,
+              deletedAt: const Value(null),
+            ),
+          );
+        }
+
+        for (final tier in p.wholesales) {
+          wholesaleCompanions.add(
+            ProductWholesalesCompanion.insert(
+              id: tier.id,
+              productId: Value(resolvedId),
+              variantId: Value(tier.variantId),
+              parentSku: Value(skuVal),
+              minimumQty: tier.minimumQty,
+              salesPrice: tier.price.toDouble(),
+              updatedAt: ts,
+              deletedAt: const Value(null),
+            ),
+          );
+        }
+
+        for (final option in p.options) {
+          optionCompanions.add(
+            ProductOptionsCompanion.insert(
+              id: option.id,
+              productId: resolvedId,
+              parentSku: Value(skuVal),
+              title: Value(option.title),
+              name: option.name.trim(),
+              salesPrice: Value(option.extraPrice.toDouble()),
+              productCost: Value(option.costPrice.toDouble()),
+              updatedAt: ts,
+              deletedAt: const Value(null),
+            ),
+          );
+        }
+
         if (recordOutbox) {
           outboxCompanions.add(
             SyncOutboxCompanion.insert(
@@ -627,8 +743,50 @@ class ProductRepository {
         }
       }
 
+      // Replace nested records for the products being imported. Chunked to
+      // stay below SQLite's bound-variable limit for 5.000+ row imports.
+      for (var start = 0; start < resolvedIds.length; start += 500) {
+        final end = start + 500 < resolvedIds.length
+            ? start + 500
+            : resolvedIds.length;
+        final chunk = resolvedIds.sublist(start, end);
+        await (db.update(
+          db.productOptions,
+        )..where((t) => t.productId.isIn(chunk))).write(
+          ProductOptionsCompanion(deletedAt: Value(ts), updatedAt: Value(ts)),
+        );
+        await (db.update(
+          db.productWholesales,
+        )..where((t) => t.productId.isIn(chunk))).write(
+          ProductWholesalesCompanion(
+            deletedAt: Value(ts),
+            updatedAt: Value(ts),
+          ),
+        );
+        await (db.update(
+          db.productVariants,
+        )..where((t) => t.parentProductId.isIn(chunk))).write(
+          ProductVariantsCompanion(deletedAt: Value(ts), updatedAt: Value(ts)),
+        );
+      }
+
       await db.batch((batch) {
         batch.insertAllOnConflictUpdate(db.products, companions);
+        if (variantCompanions.isNotEmpty) {
+          batch.insertAllOnConflictUpdate(
+            db.productVariants,
+            variantCompanions,
+          );
+        }
+        if (wholesaleCompanions.isNotEmpty) {
+          batch.insertAllOnConflictUpdate(
+            db.productWholesales,
+            wholesaleCompanions,
+          );
+        }
+        if (optionCompanions.isNotEmpty) {
+          batch.insertAllOnConflictUpdate(db.productOptions, optionCompanions);
+        }
         if (outboxCompanions.isNotEmpty) {
           batch.insertAll(db.syncOutbox, outboxCompanions);
         }
@@ -651,34 +809,28 @@ class ProductRepository {
     final ts = nowMs();
     await db.transaction(() async {
       if (variantId != null) {
-        final vRow = await (db.select(db.productVariants)
-              ..where((t) => t.id.equals(variantId)))
-            .getSingleOrNull();
+        final vRow = await (db.select(
+          db.productVariants,
+        )..where((t) => t.id.equals(variantId))).getSingleOrNull();
         if (vRow == null) return;
         await (db.update(db.productVariants)
               ..where((t) => t.id.equals(variantId)))
-            .write(
-          ProductVariantsCompanion(
-            stock: Value(vRow.stock + delta),
-          ),
-        );
+            .write(ProductVariantsCompanion(stock: Value(vRow.stock + delta)));
       } else {
-        final row = await (db.select(db.products)
-              ..where((t) => t.id.equals(productId)))
-            .getSingleOrNull();
+        final row = await (db.select(
+          db.products,
+        )..where((t) => t.id.equals(productId))).getSingleOrNull();
         if (row == null) return;
 
         final nextStock = row.stock + delta;
         await (db.update(db.products)..where((t) => t.id.equals(productId)))
-            .write(
-          ProductsCompanion(
-            stock: Value(nextStock),
-          ),
-        );
+            .write(ProductsCompanion(stock: Value(nextStock)));
       }
 
       final movementId = newId();
-      await db.into(db.stockMovements).insert(
+      await db
+          .into(db.stockMovements)
+          .insert(
             StockMovementsCompanion.insert(
               id: movementId,
               productId: productId,
@@ -721,15 +873,15 @@ class ProductRepository {
   }) async {
     final double currentStock;
     if (variantId != null) {
-      final vRow = await (db.select(db.productVariants)
-            ..where((t) => t.id.equals(variantId)))
-          .getSingleOrNull();
+      final vRow = await (db.select(
+        db.productVariants,
+      )..where((t) => t.id.equals(variantId))).getSingleOrNull();
       if (vRow == null) return;
       currentStock = vRow.stock;
     } else {
-      final row = await (db.select(db.products)
-            ..where((t) => t.id.equals(productId)))
-          .getSingleOrNull();
+      final row = await (db.select(
+        db.products,
+      )..where((t) => t.id.equals(productId))).getSingleOrNull();
       if (row == null) return;
       currentStock = row.stock;
     }
@@ -756,10 +908,7 @@ class ProductRepository {
     final ts = nowMs();
     await db.transaction(() async {
       await (db.update(db.products)..where((t) => t.id.equals(id))).write(
-        ProductsCompanion(
-          deletedAt: Value(ts),
-          updatedAt: Value(ts),
-        ),
+        ProductsCompanion(deletedAt: Value(ts), updatedAt: Value(ts)),
       );
       if (recordOutbox) {
         await recordSyncOutbox(

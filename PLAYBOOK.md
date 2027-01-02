@@ -32,9 +32,9 @@ Setiap kali sebuah sub-fase selesai (`[x]`) atau item sub-fase di Bagian 5 ditam
 **Rumus perhitungan eksak (jangan diperkirakan):**
 - Hitung **hanya** checkbox sub-fase bernomor (`0.1`–`6.3`) di Bagian 5.
 - Persentase per fase: `round(selesai_fase / total_fase * 100)% (selesai_fase/total_fase)`.
-- Persentase keseluruhan proyek: `(total_selesai / total_subfase) * 100`, dibulatkan **1 angka di belakang koma** (saat ini `21 / 36 = 58.3%`).
-- Progress bar 20 blok: `filled = round(persentase / 5)` blok `█` diikuti `(20 - filled)` blok `░` (saat ini `round(58.3 / 5) = 12` blok `█` dan `8` blok `░`).
-- Jumlah fase penuh: hitung jumlah fase yang sudah mencapai `100%` dari total `7` fase (saat ini `3/7`).
+- Persentase keseluruhan proyek: `(total_selesai / total_subfase) * 100`, dibulatkan **1 angka di belakang koma** (saat ini `29 / 36 = 80.6%`).
+- Progress bar 20 blok: `filled = round(persentase / 5)` blok `█` diikuti `(20 - filled)` blok `░` (saat ini `round(80.6 / 5) = 16` blok `█` dan `4` blok `░`).
+- Jumlah fase penuh: hitung jumlah fase yang sudah mencapai `100%` dari total `7` fase (saat ini `5/7`).
 - Status fase: `Belum mulai` jika `0%`, `Berjalan` jika `1%–99%`, `Selesai` jika `100%`. Status baris `TOTAL`: `Selesai` hanya jika seluruh sub-fase `[x]` (`100.0%`).
 - **Jangan** menandai `[x]` atau menaikkan persentase sebelum `flutter analyze` (`No issues found!`) dan `flutter test` (semua lulus) benar-benar berhasil.
 
@@ -42,8 +42,8 @@ Setiap kali sebuah sub-fase selesai (`[x]`) atau item sub-fase di Bagian 5 ditam
 
 ## 2. Dashboard Progress
 
-> **Total Penyelesaian Proyek:** **77.8%** (`28/36` sub-fase selesai · `4/7` fase penuh)  
-> Progress: `[████████████████░░░░] 77.8%`
+> **Total Penyelesaian Proyek:** **80.6%** (`29/36` sub-fase selesai · `5/7` fase penuh)  
+> Progress: `[████████████████░░░░] 80.6%`
 
 | Fase | Judul | Status | Progress | Ketergantungan |
 | --- | --- | --- | --- | --- |
@@ -51,10 +51,10 @@ Setiap kali sebuah sub-fase selesai (`[x]`) atau item sub-fase di Bagian 5 ditam
 | **Fase 1** | Database Lokal & Repository Layer (Offline-First) | Selesai | **100%** (6/6) | Fase 0 |
 | **Fase 2** | Logika Bisnis Kasir Lengkap (Core POS Engine) | Selesai | **100%** (7/7) | Fase 1 |
 | **Fase 3** | Backend Pusat Cloudflare (Workers + D1 + R2) & Multi-Device Sync | Selesai | **100%** (6/6) | Fase 1, Fase 2 |
-| **Fase 4** | Impor & Ekspor Excel (XLSX) | Berjalan | **50%** (1/2) | Fase 2 |
+| **Fase 4** | Impor & Ekspor Excel (XLSX) | Selesai | **100%** (2/2) | Fase 2 |
 | **Fase 5** | Integrasi Hardware & Fitur Native Android | Belum mulai | **0%** (0/4) | Fase 2, Fase 3 |
 | **Fase 6** | Pencadangan, Tema Dinamis & Rilis Produksi | Belum mulai | **0%** (0/3) | Fase 3, Fase 5 |
-| **TOTAL** | **Keseluruhan Proyek (Fase 0 – Fase 6)** | **Berjalan** | **77.8%** (28/36) | 4/7 fase penuh |
+| **TOTAL** | **Keseluruhan Proyek (Fase 0 – Fase 6)** | **Berjalan** | **80.6%** (29/36) | 5/7 fase penuh |
 
 ---
 
@@ -223,7 +223,7 @@ Acuan riil dari dataset `ecopos-database`: **`ecopos_products.csv`** (**5.193 ba
 
 ### Fase 4 — Impor & Ekspor Excel (XLSX) & CSV
 - [x] **4.1** **Ekspor Data Transaksi** (`ExportDataScreen`): generate file `.xlsx` nyata sesuai rentang tanggal (`Tanggal Awal` – `Tanggal Akhir`), opsi `Masukkan rincian produk pada transaksi`, mengecualikan pengeluaran, lalu simpan/bagikan (`share_plus`) dan opsional arsipkan ke R2.
-- [ ] **4.2** **Impor Produk** (`ImportScreen`):
+- [x] **4.2** **Impor Produk** (`ImportScreen`):
   - Tombol `UNDUH CONTOH` menghasilkan file template `.xlsx` 4-sheet sesuai format ECO POS (`product`, `product_variant`, `product_wholesale`, `product_option`).
   - Tombol `CARI` (`file_picker`) mendukung **`.xlsx` (4 sheet)** maupun **`.csv` (12 kolom seperti `ecopos_products.csv`)**.
   - Parser & validator mengikuti aturan di Bagian 4 (format harga `"1,500"` / `19.99`, `sku` boleh kosong, `unlimited`/`featured` `yes`/`no`, auto-create kategori/satuan baru, tanpa formula, batch insert 5.000+ baris).
@@ -308,3 +308,4 @@ Acuan riil dari dataset `ecopos-database`: **`ecopos_products.csv`** (**5.193 ba
 | 2027-01-02 | - | Fase 3.5 | Sync Engine Flutter **Opsi 1 (Near-Realtime)** di `lib/data/sync/` (`connectivity_plus`, `CloudSyncApi`, `SyncOutboxMapper` hidrasi penuh + chunked push, `SyncPullApplier` tanpa loop outbox & konvergensi stok otoritatif, `SyncController` debounce/resume/polling/backoff/401), wiring `EcoState`/`main.dart`/`RootShell`, `SyncStatusBadge` + pull-to-refresh di `HomeScreen`, kartu `SINKRONISASI` & tombol salin kode pairing di `AccountScreen`; 9 test baru (`sync_engine_test.dart` & `sync_ui_test.dart`), `flutter analyze` bersih, `102/102` `flutter test` lulus, backend `typecheck` bersih & `30/30` Vitest lulus |
 | 2027-01-02 | - | Fase 3.6 | Uji konkuren 2 perangkat Flutter (`test/multi_device_concurrency_test.dart`, `test/support/fake_cloud_sync_server.dart`) & backend D1 (`backend/test/concurrency.test.ts`): transaksi lintas perangkat tanpa duplikasi, penjualan offline simultan (`10 - 2 - 1 = 7`), edit harga offline + jual offline, kasbon/pelunasan & batal restock, produk bervarian, serta revoke perangkat; menemukan & memperbaiki 3 edge case nyata (tie-breaker urutan parent-child outbox, pengurangan delta pending pada `initialStock` di `SyncOutboxMapper`, dan menjaga `updatedAt` tidak ter-bump saat perubahan stok delta di `TransactionRepository`/`ProductRepository`); `flutter analyze` bersih, `107/107` `flutter test` lulus, backend `typecheck` bersih, `34/34` Vitest lulus & `wrangler deploy --dry-run` OK - **Fase 3 selesai 100%** |
 | 2027-01-02 | - | Fase 4.1 | Ekspor data transaksi nyata (`lib/domain/transaction_export.dart`): workbook `.xlsx` via `excel` dengan sheet `Transaksi` + sheet opsional `Rincian Produk`, filter rentang tanggal inklusif, pengecualian transaksi `EXPENSE`, ringkasan jumlah transaksi/total di `ExportDataScreen`, tanggal awal/akhir dinamis, simpan sementara + bagikan via `share_plus` (`lib/data/export/transaction_export_handler.dart`), dan arsip opsional ke R2 lewat endpoint `POST /exports` + `CloudExportApi` (`lib/data/cloud/cloud_export_api.dart`, validasi MIME/header XLSX/maks. 10 MB, isolasi `store_id`); 7 test Flutter baru (`test/export_data_test.dart`) & 2 test backend baru (`media.test.ts`), `flutter analyze` bersih, `114/114` `flutter test` lulus, backend `typecheck` bersih & `36/36` Vitest lulus |
+| 2027-01-02 | - | Fase 4.2 | Impor produk nyata (`lib/domain/product_import.dart`): template XLSX 4 sheet (`product`, `product_variant`, `product_wholesale`, `product_option`) + tombol `UNDUH CONTOH` via `share_plus` (`lib/data/import/product_import_handler.dart`), `CARI` via `file_picker` untuk `.xlsx` & `.csv` 12 kolom, parser/validator harga ribuan-koma & desimal, SKU kosong fallback `name`, `featured`/`unlimited` `yes`/`no`, kategori kosong → `Tanpa Kategori`, auto-create kategori/satuan, penolakan formula, preview baris valid/error di tab `PRODUK` + konfirmasi `LANJUT`, lalu batch upsert SQLite + relasi anak & `sync_outbox` (`ProductRepository.upsertBatch`, `EcoState.importProducts`); 10 test baru (`test/product_import_test.dart`), `flutter analyze` bersih, `124/124` `flutter test` lulus - **Fase 4 selesai 100%** |

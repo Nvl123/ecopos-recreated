@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:collection';
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import 'data/repositories/repositories.dart';
 import 'data/sync/sync_controller.dart';
 import 'domain/numbering_generator.dart';
 import 'domain/pricing_calculator.dart';
+import 'domain/product_import.dart';
 import 'models.dart';
 import 'theme.dart';
 
@@ -26,7 +28,8 @@ class EcoState extends ChangeNotifier {
        // ignore: prefer_initializing_formals
        _closeDatabaseOnDispose = closeDatabaseOnDispose,
        auth = auth ?? CloudAuthController() {
-    this.sync = sync ??
+    this.sync =
+        sync ??
         SyncController(
           auth: this.auth,
           repositories: _repos,
@@ -127,16 +130,18 @@ class EcoState extends ChangeNotifier {
       ..addAll(loadedTransactions);
     _paymentsByTransaction.clear();
     for (final row in loadedPayments) {
-      _paymentsByTransaction.putIfAbsent(row.transactionId, () => []).add(
-        TransactionPayment(
-          id: row.id,
-          transactionId: row.transactionId,
-          amount: row.amount.round(),
-          method: row.method,
-          note: row.note,
-          paidAt: DateTime.fromMillisecondsSinceEpoch(row.paidAt),
-        ),
-      );
+      _paymentsByTransaction
+          .putIfAbsent(row.transactionId, () => [])
+          .add(
+            TransactionPayment(
+              id: row.id,
+              transactionId: row.transactionId,
+              amount: row.amount.round(),
+              method: row.method,
+              note: row.note,
+              paidAt: DateTime.fromMillisecondsSinceEpoch(row.paidAt),
+            ),
+          );
     }
     // Kompatibilitas data lama: transaksi dengan paid > 0 tetapi belum punya
     // baris pembayaran tetap ditampilkan sebagai pembayaran awal.
@@ -359,6 +364,135 @@ class EcoState extends ChangeNotifier {
     _enqueueWrite((repos) => repos.products.upsert(updated));
   }
 
+  /// Imports parsed products into SQLite + sync outbox (or the in-memory
+  /// fallback used by lightweight tests), matching existing rows by non-empty
+  /// SKU first and falling back to product name when SKU is empty.
+  Future<ProductImportOutcome> importProducts(List<Product> products) async {
+    final variantCount = products.fold<int>(
+      0,
+      (sum, product) => sum + product.variants.length,
+    );
+    final wholesaleCount = products.fold<int>(
+      0,
+      (sum, product) => sum + product.wholesales.length,
+    );
+    final optionCount = products.fold<int>(
+      0,
+      (sum, product) => sum + product.options.length,
+    );
+    if (products.isEmpty) {
+      return const ProductImportOutcome(
+        processedCount: 0,
+        variantCount: 0,
+        wholesaleCount: 0,
+        optionCount: 0,
+      );
+    }
+
+    final repos = _repos;
+    if (repos == null) {
+      _importProductsInMemory(products);
+      notifyListeners();
+      return ProductImportOutcome(
+        processedCount: products.length,
+        variantCount: variantCount,
+        wholesaleCount: wholesaleCount,
+        optionCount: optionCount,
+      );
+    }
+
+    final completer = Completer<ProductImportOutcome>();
+    _writeQueue = _writeQueue.then((_) async {
+      try {
+        final processed = await repos.products.upsertBatch(
+          products,
+          autoCreateCategoriesAndUnits: true,
+          recordOutbox: true,
+          recordUnitOutbox: true,
+        );
+        await reloadFromDatabase();
+        sync.notifyLocalChange();
+        completer.complete(
+          ProductImportOutcome(
+            processedCount: processed,
+            variantCount: variantCount,
+            wholesaleCount: wholesaleCount,
+            optionCount: optionCount,
+          ),
+        );
+      } catch (error, stackTrace) {
+        completer.completeError(error, stackTrace);
+      }
+    });
+    return completer.future;
+  }
+
+  void _importProductsInMemory(List<Product> products) {
+    const palette = <Color>[
+      Color(0xFF5A6EE8),
+      Color(0xFFD62B2B),
+      Color(0xFF1B8A4E),
+      Color(0xFFF57C2A),
+      Color(0xFF9C51E0),
+      Color(0xFF17A2F5),
+    ];
+    void ensureCategory(String rawName) {
+      final name = rawName.trim();
+      if (name.isEmpty ||
+          name.toLowerCase() ==
+              ProductRepository.defaultCategory.toLowerCase()) {
+        return;
+      }
+      if (_categoryItems.any(
+        (category) => category.name.toLowerCase() == name.toLowerCase(),
+      )) {
+        return;
+      }
+      _categoryItems.add(
+        CategoryItem(
+          id: newId(),
+          name: name,
+          color: palette[_categoryItems.length % palette.length],
+        ),
+      );
+    }
+
+    void ensureUnit(String rawName) {
+      final name = rawName.trim();
+      if (name.isEmpty) return;
+      if (_units.any((unit) => unit.name.toLowerCase() == name.toLowerCase())) {
+        return;
+      }
+      _units.add(UnitItem(id: newId(), name: name, isFraction: false));
+    }
+
+    for (final incoming in products) {
+      ensureCategory(incoming.category);
+      ensureUnit(incoming.unit);
+      for (final variant in incoming.variants) {
+        ensureUnit(variant.unit);
+      }
+      final sku = incoming.sku.trim().toLowerCase();
+      final name = incoming.name.trim().toLowerCase();
+      var index = -1;
+      if (sku.isNotEmpty) {
+        index = _products.indexWhere(
+          (product) => product.sku.trim().toLowerCase() == sku,
+        );
+      }
+      if (index == -1 && sku.isEmpty) {
+        index = _products.indexWhere(
+          (product) => product.name.trim().toLowerCase() == name,
+        );
+      }
+      if (index >= 0) {
+        _products[index] = incoming.copyWith(id: _products[index].id);
+      } else {
+        _products.insert(0, incoming);
+      }
+    }
+  }
+
   void deleteProduct(String id) {
     _products.removeWhere((item) => item.id == id);
     final cartCountBefore = _cart.length;
@@ -382,9 +516,7 @@ class EcoState extends ChangeNotifier {
     final product = _products[index];
     if (variantId != null) {
       final variants = product.variants
-          .map(
-            (v) => v.id == variantId ? v.copyWith(stock: nextStock) : v,
-          )
+          .map((v) => v.id == variantId ? v.copyWith(stock: nextStock) : v)
           .toList(growable: false);
       _products[index] = product.copyWith(variants: variants);
     } else {
@@ -412,10 +544,12 @@ class EcoState extends ChangeNotifier {
     if (index == -1) return;
     final product = _products[index];
     if (variantId != null) {
-      final variants = product.variants.map((v) {
-        if (v.id != variantId || !v.trackStock) return v;
-        return v.copyWith(stock: v.stock + delta);
-      }).toList(growable: false);
+      final variants = product.variants
+          .map((v) {
+            if (v.id != variantId || !v.trackStock) return v;
+            return v.copyWith(stock: v.stock + delta);
+          })
+          .toList(growable: false);
       _products[index] = product.copyWith(variants: variants);
       return;
     }
@@ -500,11 +634,7 @@ class EcoState extends ChangeNotifier {
     _persistCurrentCart();
   }
 
-  void decrementFromCart(
-    String productId, {
-    String? variantId,
-    num step = 1,
-  }) {
+  void decrementFromCart(String productId, {String? variantId, num step = 1}) {
     final index = _cart.indexWhere(
       (item) => item.product.id == productId && item.variant?.id == variantId,
     );
