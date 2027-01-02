@@ -9,10 +9,14 @@ const ALLOWED_MEDIA_TYPES: Record<string, string> = {
   'image/webp': 'webp',
 };
 
+const XLSX_CONTENT_TYPE =
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
 const ALLOWED_PURPOSES = new Set(['product', 'logo', 'general']);
-const MEDIA_KEY_PATTERN = /^[a-z0-9_-]+\.(jpg|png|webp)$/i;
+const MEDIA_KEY_PATTERN = /^[a-z0-9_-]+\.(jpg|png|webp|xlsx)$/i;
 const MAX_LOGO_BYTES = 2 * 1024 * 1024; // 2 MB
 const MAX_MEDIA_BYTES = 5 * 1024 * 1024; // 5 MB
+const MAX_EXPORT_BYTES = 10 * 1024 * 1024; // 10 MB
 
 interface MediaObjectRow {
   key: string;
@@ -57,6 +61,17 @@ function hasValidMagicBytes(bytes: Uint8Array, contentType: string): boolean {
     );
   }
   return false;
+}
+
+function hasValidXlsxHeader(bytes: Uint8Array): boolean {
+  // .xlsx is a ZIP archive; an empty/invalid file will not start with PK\x03\x04.
+  return (
+    bytes.byteLength >= 4 &&
+    bytes[0] === 0x50 && // P
+    bytes[1] === 0x4b && // K
+    bytes[2] === 0x03 &&
+    bytes[3] === 0x04
+  );
 }
 
 function normalizeMime(raw: string | undefined | null): string {
@@ -200,6 +215,96 @@ export function createMediaRoutes() {
         key,
         url: `/media/${key}`,
         contentType,
+        sizeBytes: bytes.byteLength,
+        createdAt,
+      },
+      201,
+    );
+  });
+
+  routes.post('/exports', requireAuth, async (c) => {
+    const auth = c.get('auth');
+    const contentType = normalizeMime(c.req.header('Content-Type'));
+    if (contentType !== XLSX_CONTENT_TYPE) {
+      return c.json(
+        {
+          error: 'UNSUPPORTED_MEDIA_TYPE',
+          message: 'Format arsip ekspor harus XLSX.',
+        },
+        415,
+      );
+    }
+
+    const bytes = new Uint8Array(await c.req.arrayBuffer());
+    if (bytes.byteLength === 0) {
+      return c.json(
+        {
+          error: 'VALIDATION_ERROR',
+          message: 'Berkas ekspor tidak boleh kosong.',
+        },
+        400,
+      );
+    }
+    if (bytes.byteLength > MAX_EXPORT_BYTES) {
+      return c.json(
+        {
+          error: 'PAYLOAD_TOO_LARGE',
+          message: 'Ukuran berkas ekspor melebihi batas maksimal 10 MB.',
+        },
+        413,
+      );
+    }
+    if (!hasValidXlsxHeader(bytes)) {
+      return c.json(
+        {
+          error: 'INVALID_EXPORT_CONTENT',
+          message: 'Isi berkas tidak sesuai dengan format XLSX.',
+        },
+        400,
+      );
+    }
+
+    const key = `export_${crypto.randomUUID()}.xlsx`;
+    const r2Key = `${auth.storeId}/${key}`;
+    const buffer = bytes.buffer.slice(
+      bytes.byteOffset,
+      bytes.byteOffset + bytes.byteLength,
+    ) as ArrayBuffer;
+    const createdAt = Date.now();
+
+    await c.env.MEDIA_BUCKET.put(r2Key, buffer, {
+      httpMetadata: { contentType: XLSX_CONTENT_TYPE },
+    });
+
+    try {
+      await c.env.DB.prepare(
+        `INSERT INTO media_objects
+          (key, store_id, content_type, size_bytes, uploaded_by_device_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+        .bind(
+          key,
+          auth.storeId,
+          XLSX_CONTENT_TYPE,
+          bytes.byteLength,
+          auth.deviceId,
+          createdAt,
+        )
+        .run();
+    } catch (error) {
+      try {
+        await c.env.MEDIA_BUCKET.delete(r2Key);
+      } catch {
+        // Best-effort cleanup if D1 insert fails.
+      }
+      throw error;
+    }
+
+    return c.json(
+      {
+        key,
+        url: `/media/${key}`,
+        contentType: XLSX_CONTENT_TYPE,
         sizeBytes: bytes.byteLength,
         createdAt,
       },

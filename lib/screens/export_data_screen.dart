@@ -1,12 +1,19 @@
 import 'package:flutter/material.dart';
 
+import '../data/cloud/cloud_auth_api.dart';
+import '../data/export/transaction_export_handler.dart';
+import '../domain/transaction_export.dart';
+import '../state.dart';
 import '../theme.dart';
 import '../utils/format.dart';
 import '../widgets/common.dart';
 
 /// Ekspor Data screen opened from the download icon on Hari Ini.
 class ExportDataScreen extends StatefulWidget {
-  const ExportDataScreen({super.key});
+  const ExportDataScreen({super.key, this.handler});
+
+  /// Optional handler override used by tests; defaults to the device handler.
+  final TransactionExportHandler? handler;
 
   @override
   State<ExportDataScreen> createState() => _ExportDataScreenState();
@@ -16,6 +23,10 @@ class _ExportDataScreenState extends State<ExportDataScreen> {
   late DateTime _startDate;
   late DateTime _endDate;
   bool _includeDetails = true;
+  bool _archiveToCloud = false;
+  bool _busy = false;
+  late final TransactionExportHandler _handler;
+  late final bool _ownsHandler;
 
   @override
   void initState() {
@@ -23,6 +34,16 @@ class _ExportDataScreenState extends State<ExportDataScreen> {
     final now = DateTime.now();
     _startDate = DateTime(now.year, now.month, now.day);
     _endDate = DateTime(now.year, now.month, now.day);
+    _ownsHandler = widget.handler == null;
+    _handler = widget.handler ?? DeviceTransactionExportHandler();
+  }
+
+  @override
+  void dispose() {
+    if (_ownsHandler) {
+      _handler.dispose();
+    }
+    super.dispose();
   }
 
   Future<void> _pickDate({required bool isStart}) async {
@@ -55,20 +76,88 @@ class _ExportDataScreenState extends State<ExportDataScreen> {
     });
   }
 
-  void _export() {
-    final detailsNote = _includeDetails
-        ? 'dengan rincian produk'
-        : 'tanpa rincian produk';
-    showEcoInfoDialog(
-      context,
-      title: 'Ekspor Data',
-      message:
-          'Berkas XLSX (${formatTanggal(_startDate)} - ${formatTanggal(_endDate)}) $detailsNote siap diekspor (demo UI).',
+  Future<void> _export() async {
+    if (_busy) return;
+    final state = EcoScope.read(context);
+    final file = TransactionExporter.build(
+      transactions: state.transactions,
+      startDate: _startDate,
+      endDate: _endDate,
+      includeDetails: _includeDetails,
     );
+
+    if (file.transactionCount == 0) {
+      await showEcoInfoDialog(
+        context,
+        title: 'Ekspor Data',
+        message:
+            'Tidak ada transaksi pemasukan pada rentang '
+            '${formatTanggalRange(_startDate, _endDate)}.',
+      );
+      return;
+    }
+
+    final token = state.auth.session?.token;
+    final shouldArchive = _archiveToCloud && token != null && token.isNotEmpty;
+    final renderObject = context.findRenderObject();
+    final shareOrigin = renderObject is RenderBox && renderObject.hasSize
+        ? renderObject.localToGlobal(Offset.zero) & renderObject.size
+        : null;
+
+    setState(() => _busy = true);
+    try {
+      final outcome = await _handler.deliver(
+        file: file,
+        archiveToCloud: shouldArchive,
+        token: token,
+        sharePositionOrigin: shareOrigin,
+      );
+      if (!mounted) return;
+
+      final detailNote = _includeDetails
+          ? 'dengan ${file.itemCount} rincian produk'
+          : 'tanpa rincian produk';
+      final message = StringBuffer(
+        '${file.transactionCount} transaksi $detailNote berhasil diekspor '
+        'ke ${file.fileName} '
+        '(${formatTanggalRange(_startDate, _endDate)}).',
+      );
+      if (outcome.archived) {
+        message.write(
+          '\n\nArsip Cloud tersimpan dengan kunci ${outcome.archiveKey}.',
+        );
+      } else if (outcome.archiveError != null) {
+        message.write('\n\nArsip Cloud gagal: ${outcome.archiveError}.');
+      }
+      await showEcoInfoDialog(
+        context,
+        title: 'Ekspor Selesai',
+        message: message.toString(),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      final detail = error is CloudApiException
+          ? error.message
+          : 'Gagal mengekspor data. Coba lagi.';
+      await showEcoInfoDialog(context, title: 'Ekspor Gagal', message: detail);
+    } finally {
+      if (mounted) {
+        setState(() => _busy = false);
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final state = EcoScope.of(context);
+    final signedIn = state.auth.isSignedIn;
+    final matching = TransactionExporter.filterTransactions(
+      transactions: state.transactions,
+      startDate: _startDate,
+      endDate: _endDate,
+    );
+    final matchingTotal = matching.fold<int>(0, (sum, trx) => sum + trx.total);
+
     return EcoScaffold(
       bodyColor: Colors.white,
       bottomColor: Colors.white,
@@ -83,8 +172,9 @@ class _ExportDataScreenState extends State<ExportDataScreen> {
       bottom: Padding(
         padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
         child: EcoPillButton(
-          label: 'EKSPOR DATA',
-          onTap: _export,
+          key: const ValueKey('export-submit-button'),
+          label: _busy ? 'MENGEKSPOR...' : 'EKSPOR DATA',
+          onTap: _busy ? null : _export,
         ),
       ),
       body: SingleChildScrollView(
@@ -111,13 +201,27 @@ class _ExportDataScreenState extends State<ExportDataScreen> {
                   ),
                   const SizedBox(width: 14),
                   Expanded(
-                    child: Text(
-                      'Data akan diekspor sebagai dokumen XLSX (Excel). Pengeluaran tidak termasuk dalam dokumen ini.',
-                      style: ecoText(
-                        size: 13.8,
-                        color: const Color(0xFF2E5E2A),
-                        height: 1.35,
-                      ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Data akan diekspor sebagai dokumen XLSX (Excel). Pengeluaran tidak termasuk dalam dokumen ini.',
+                          style: ecoText(
+                            size: 13.8,
+                            color: const Color(0xFF2E5E2A),
+                            height: 1.35,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          '${matching.length} transaksi · ${formatRupiah(matchingTotal)}',
+                          style: ecoText(
+                            size: 13.2,
+                            weight: FontWeight.w700,
+                            color: const Color(0xFF2E5E2A),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -169,6 +273,60 @@ class _ExportDataScreenState extends State<ExportDataScreen> {
                       ),
                     ),
                   ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                color: EcoColors.greenPale,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.cloud_upload_rounded,
+                    size: 26,
+                    color: Color(0xFF2E5E2A),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Arsipkan ke Cloud (R2)',
+                          style: ecoText(
+                            size: 14.5,
+                            weight: FontWeight.w700,
+                            color: const Color(0xFF2E5E2A),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          signedIn
+                              ? 'Salinan berkas .xlsx disimpan di penyimpanan Cloud toko.'
+                              : 'Masuk ke akun toko (Menu > Akun & Perangkat) untuk mengarsipkan ke Cloud.',
+                          style: ecoText(
+                            size: 12.5,
+                            color: const Color(0xFF2E5E2A),
+                            height: 1.3,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (signedIn) ...[
+                    const SizedBox(width: 10),
+                    EcoSwitch(
+                      key: const ValueKey('export-archive-switch'),
+                      value: _archiveToCloud,
+                      onChanged: _busy
+                          ? (_) {}
+                          : (value) => setState(() => _archiveToCloud = value),
+                    ),
+                  ],
                 ],
               ),
             ),

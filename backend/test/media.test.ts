@@ -6,6 +6,8 @@ import { InMemoryR2Bucket } from './memory-r2';
 import { InMemoryD1 } from './sqlite-d1';
 
 const JWT_SECRET = 'test-secret-that-is-long-enough-for-hs256';
+const XLSX_CONTENT_TYPE =
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 // Minimal valid image headers for magic-byte validation tests.
 const PNG_BYTES = new Uint8Array([
@@ -317,5 +319,142 @@ describe('Media routes (/media/upload, /media/:key)', () => {
         }, ctx.env)
       ).status,
     ).toBe(404);
+  });
+
+  it('archives XLSX exports in R2 and serves them back only to the owning store', async () => {
+    const ctx = createTestContext();
+    const storeA = await ctx.register('export-a');
+    const storeB = await ctx.register('export-b');
+    const xlsxBytes = new Uint8Array([
+      0x50,
+      0x4b,
+      0x03,
+      0x04,
+      0x14,
+      0x00,
+      0x06,
+      0x00,
+      0x08,
+      0x00,
+    ]);
+
+    const unauthenticated = await ctx.app.request(
+      '/exports',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': XLSX_CONTENT_TYPE },
+        body: xlsxBytes,
+      },
+      ctx.env,
+    );
+    expect(unauthenticated.status).toBe(401);
+
+    const upload = await ctx.app.request(
+      '/exports',
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${storeA.token}`,
+          'Content-Type': XLSX_CONTENT_TYPE,
+        },
+        body: xlsxBytes,
+      },
+      ctx.env,
+    );
+    expect(upload.status).toBe(201);
+    const meta = (await upload.json()) as {
+      key: string;
+      url: string;
+      contentType: string;
+      sizeBytes: number;
+    };
+    expect(meta.key).toMatch(/^export_[a-f0-9-]+\.xlsx$/);
+    expect(meta.url).toBe(`/media/${meta.key}`);
+    expect(meta.contentType).toBe(XLSX_CONTENT_TYPE);
+    expect(meta.sizeBytes).toBe(xlsxBytes.byteLength);
+    expect(ctx.r2.has(`${storeA.store.id}/${meta.key}`)).toBe(true);
+
+    const download = await ctx.app.request(
+      meta.url,
+      { headers: { Authorization: `Bearer ${storeA.token}` } },
+      ctx.env,
+    );
+    expect(download.status).toBe(200);
+    expect(download.headers.get('Content-Type')).toBe(XLSX_CONTENT_TYPE);
+    expect(new Uint8Array(await download.arrayBuffer())).toEqual(xlsxBytes);
+
+    expect(
+      (
+        await ctx.app.request(
+          meta.url,
+          { headers: { Authorization: `Bearer ${storeB.token}` } },
+          ctx.env,
+        )
+      ).status,
+    ).toBe(404);
+
+    const del = await ctx.app.request(
+      meta.url,
+      {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${storeA.token}` },
+      },
+      ctx.env,
+    );
+    expect(del.status).toBe(200);
+    expect(ctx.r2.has(`${storeA.store.id}/${meta.key}`)).toBe(false);
+  });
+
+  it('validates XLSX export archive MIME, content, and size', async () => {
+    const ctx = createTestContext();
+    const store = await ctx.register('export-validate');
+    const headers = {
+      Authorization: `Bearer ${store.token}`,
+      'Content-Type': XLSX_CONTENT_TYPE,
+    };
+
+    const wrongMime = await ctx.app.request(
+      '/exports',
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${store.token}`,
+          'Content-Type': 'application/zip',
+        },
+        body: new Uint8Array([0x50, 0x4b, 0x03, 0x04]),
+      },
+      ctx.env,
+    );
+    expect(wrongMime.status).toBe(415);
+
+    const empty = await ctx.app.request(
+      '/exports',
+      { method: 'POST', headers, body: new Uint8Array(0) },
+      ctx.env,
+    );
+    expect(empty.status).toBe(400);
+
+    const spoofed = await ctx.app.request(
+      '/exports',
+      {
+        method: 'POST',
+        headers,
+        body: new Uint8Array([0x00, 0x01, 0x02, 0x03, 0x04]),
+      },
+      ctx.env,
+    );
+    expect(spoofed.status).toBe(400);
+    expect(await spoofed.json()).toMatchObject({
+      error: 'INVALID_EXPORT_CONTENT',
+    });
+
+    const oversized = new Uint8Array(10 * 1024 * 1024 + 1);
+    oversized.set([0x50, 0x4b, 0x03, 0x04], 0);
+    const tooLarge = await ctx.app.request(
+      '/exports',
+      { method: 'POST', headers, body: oversized },
+      ctx.env,
+    );
+    expect(tooLarge.status).toBe(413);
   });
 });
