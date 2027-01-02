@@ -12,6 +12,9 @@ backend/
     index.ts        # Entrypoint Cloudflare Worker
     app.ts          # Hono app (middleware, /, /health, error handler)
     auth.ts         # Auth & pairing perangkat (register/login, pairing code, revoke)
+    sync.ts         # REST API sinkronisasi (/sync/push & /sync/pull)
+    media.ts        # Upload/download/hapus gambar produk & logo ke R2
+    schema.ts       # Daftar tabel cloud & sinkronisasi D1
     types.ts        # Tipe binding Env (DB, MEDIA_BUCKET, vars, secret)
     lib/crypto.ts   # PBKDF2 password hashing, SHA-256 token hash, JWT HS256
   migrations/       # Migrasi SQL D1 (mulai Fase 3.2: 0001_init.sql)
@@ -44,6 +47,13 @@ Endpoint Auth & Pairing (Fase 3.3, body/response JSON):
 - `POST /devices/pair` - hubungkan perangkat baru memakai kode pairing
 - `GET /devices` - daftar perangkat toko beserta status aktif/dicabut
 - `DELETE /devices/:id` - revoke perangkat yang hilang/dicabut
+
+Endpoint Sync & Media (Fase 3.4, wajib Bearer token):
+- `POST /sync/push` - terima batch `ops` (maks. `MAX_SYNC_BATCH_SIZE` = 500), idempoten via `opId` (`sync_processed_ops`), LWW untuk master data (tanpa menimpa `stock` pada update metadata), append-only untuk transaksi/`stock_movements`
+- `GET /sync/pull?since=<ms>&cursor=<cursor>&limit=500` - ambil perubahan terpaginasi berbasis `server_updated_at` urut parent → child
+- `POST /media/upload` - upload gambar JPEG/PNG/WebP (`multipart/form-data` atau binary raw, `?purpose=product|logo|general`, maks. 5 MB / 2 MB logo, validasi magic bytes) ke Cloudflare **R2**
+- `GET /media/:key` - unduh gambar milik toko aktif dari **R2**
+- `DELETE /media/:key` - hapus gambar dari **R2** dan metadata `media_objects`
 
 ## Setup Cloud Cloudflare (Saat Siap Deploy)
 

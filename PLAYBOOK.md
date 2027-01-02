@@ -42,19 +42,19 @@ Setiap kali sebuah sub-fase selesai (`[x]`) atau item sub-fase di Bagian 5 ditam
 
 ## 2. Dashboard Progress
 
-> **Total Penyelesaian Proyek:** **66.7%** (`24/36` sub-fase selesai · `3/7` fase penuh)  
-> Progress: `[█████████████░░░░░░░] 66.7%`
+> **Total Penyelesaian Proyek:** **69.4%** (`25/36` sub-fase selesai · `3/7` fase penuh)  
+> Progress: `[██████████████░░░░░░] 69.4%`
 
 | Fase | Judul | Status | Progress | Ketergantungan |
 | --- | --- | --- | --- | --- |
 | **Fase 0** | Rekreasi UI Flutter (30 Layar) | Selesai | **100%** (8/8) | — |
 | **Fase 1** | Database Lokal & Repository Layer (Offline-First) | Selesai | **100%** (6/6) | Fase 0 |
 | **Fase 2** | Logika Bisnis Kasir Lengkap (Core POS Engine) | Selesai | **100%** (7/7) | Fase 1 |
-| **Fase 3** | Backend Pusat Cloudflare (Workers + D1 + R2) & Multi-Device Sync | Berjalan | **50%** (3/6) | Fase 1, Fase 2 |
+| **Fase 3** | Backend Pusat Cloudflare (Workers + D1 + R2) & Multi-Device Sync | Berjalan | **67%** (4/6) | Fase 1, Fase 2 |
 | **Fase 4** | Impor & Ekspor Excel (XLSX) | Belum mulai | **0%** (0/2) | Fase 2 |
 | **Fase 5** | Integrasi Hardware & Fitur Native Android | Belum mulai | **0%** (0/4) | Fase 2, Fase 3 |
 | **Fase 6** | Pencadangan, Tema Dinamis & Rilis Produksi | Belum mulai | **0%** (0/3) | Fase 3, Fase 5 |
-| **TOTAL** | **Keseluruhan Proyek (Fase 0 – Fase 6)** | **Berjalan** | **66.7%** (24/36) | 3/7 fase penuh |
+| **TOTAL** | **Keseluruhan Proyek (Fase 0 – Fase 6)** | **Berjalan** | **69.4%** (25/36) | 3/7 fase penuh |
 
 ---
 
@@ -203,7 +203,7 @@ Acuan riil dari dataset `ecopos-database`: **`ecopos_products.csv`** (**5.193 ba
 - [x] **3.3** Implementasi **Auth & Pairing Perangkat**:
   - Registrasi/login akun toko + token sesi (disimpan aman di `flutter_secure_storage`).
   - Tambah/hubungkan perangkat kasir baru ke `store_id` yang sama & revoke perangkat bila hilang.
-- [ ] **3.4** Implementasi REST API di Workers:
+- [x] **3.4** Implementasi REST API di Workers:
   - `POST /sync/push` — menerima batch `sync_outbox` (dipecah per chunk 200–500 baris agar impor 5.193+ produk aman dari limit request/D1), idempotent via UUID, menerapkan LWW untuk master data dan append-only untuk transaksi/`stock_movements`.
   - `GET /sync/pull?since=<timestamp>&cursor=<id>&limit=500` — mengembalikan perubahan terbaru secara terpaginasi sejak sinkronisasi terakhir.
   - `POST /media/upload` & `GET /media/:key` — upload/download gambar produk & logo toko ke **Cloudflare R2** (validasi ukuran & MIME type).
@@ -304,3 +304,4 @@ Acuan riil dari dataset `ecopos-database`: **`ecopos_products.csv`** (**5.193 ba
 | 2027-01-02 | - | Fase 3.1 | Scaffold backend Cloudflare Workers (TypeScript + Hono + Wrangler) di `backend/` dengan binding D1 (`DB`) & R2 (`MEDIA_BUCKET`), endpoint `/` & `/health`, 5 Vitest unit test, verifikasi `wrangler deploy --dry-run` & D1 lokal, serta `flutter analyze` bersih & `78/78` `flutter test` lulus |
 | 2027-01-02 | - | Fase 3.2 | Migrasi SQL D1 `backend/migrations/0001_init.sql` (20 tabel: 5 cloud auth/pairing/idempotency/media + 15 tabel sinkronisasi dengan `store_id`, `server_updated_at`, & index performa katalog 5.000+ produk), metadata `backend/src/schema.ts`, 5 Vitest test migrasi (`10/10` lulus), apply & smoke test SQL lokal D1 (`SUM(delta) = -3`), serta `flutter analyze` bersih & `78/78` `flutter test` lulus |
 | 2027-01-02 | - | Fase 3.3 | Backend auth & pairing perangkat (`backend/src/auth.ts`, `lib/crypto.ts`): register/login akun toko (PBKDF2-SHA256 + JWT HS256), kode pairing 6 karakter berbatas waktu, hubungkan perangkat baru ke `store_id` sama, daftar & revoke perangkat, middleware Bearer token; Flutter `CloudAuthApi`/`CloudAuthController`/`SessionStore` (`flutter_secure_storage`) & layar `AccountScreen` (masuk/daftar/kode pairing, daftar perangkat, cabut, keluar) di menu Lainnya; 8 Vitest test baru (`18/18` lulus), `npm run typecheck` bersih, `flutter analyze` bersih & `93/93` `flutter test` lulus |
+| 2027-01-02 | - | Fase 3.4 | REST API sync & media Cloudflare Workers (`backend/src/sync.ts`, `backend/src/media.ts`): `POST /sync/push` (chunk maks. 500, idempoten via `sync_processed_ops`, LWW master data tanpa menimpa `stock` pada update metadata, append-only transaksi/pembayaran/`stock_movements`), `GET /sync/pull` (cursor terpaginasi berbasis `server_updated_at` urut parent → child), `POST /media/upload`, `GET /media/:key`, & `DELETE /media/:key` (R2, MIME JPEG/PNG/WebP + validasi magic bytes, maks. 5 MB / 2 MB logo, isolasi `store_id`); helper `test/memory-r2.ts` + 12 Vitest test baru (`30/30` lulus), `typecheck` bersih, `wrangler deploy --dry-run` OK (`148.51 KiB`), `flutter analyze` bersih & `93/93` `flutter test` lulus |

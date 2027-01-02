@@ -2,6 +2,8 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 
 import { createAuthRoutes } from './auth';
+import { createMediaRoutes } from './media';
+import { createSyncRoutes } from './sync';
 import type { AppEnv } from './types';
 
 export function createApp() {
@@ -9,6 +11,8 @@ export function createApp() {
 
   app.use('*', cors());
   app.route('/', createAuthRoutes());
+  app.route('/', createSyncRoutes());
+  app.route('/', createMediaRoutes());
 
   app.get('/', (c) => {
     return c.json({
