@@ -42,19 +42,19 @@ Setiap kali sebuah sub-fase selesai (`[x]`) atau item sub-fase di Bagian 5 ditam
 
 ## 2. Dashboard Progress
 
-> **Total Penyelesaian Proyek:** **58.3%** (`21/36` sub-fase selesai · `3/7` fase penuh)  
-> Progress: `[████████████░░░░░░░░] 58.3%`
+> **Total Penyelesaian Proyek:** **66.7%** (`24/36` sub-fase selesai · `3/7` fase penuh)  
+> Progress: `[█████████████░░░░░░░] 66.7%`
 
 | Fase | Judul | Status | Progress | Ketergantungan |
 | --- | --- | --- | --- | --- |
 | **Fase 0** | Rekreasi UI Flutter (30 Layar) | Selesai | **100%** (8/8) | — |
 | **Fase 1** | Database Lokal & Repository Layer (Offline-First) | Selesai | **100%** (6/6) | Fase 0 |
 | **Fase 2** | Logika Bisnis Kasir Lengkap (Core POS Engine) | Selesai | **100%** (7/7) | Fase 1 |
-| **Fase 3** | Backend Pusat Cloudflare (Workers + D1 + R2) & Multi-Device Sync | Belum mulai | **0%** (0/6) | Fase 1, Fase 2 |
+| **Fase 3** | Backend Pusat Cloudflare (Workers + D1 + R2) & Multi-Device Sync | Berjalan | **50%** (3/6) | Fase 1, Fase 2 |
 | **Fase 4** | Impor & Ekspor Excel (XLSX) | Belum mulai | **0%** (0/2) | Fase 2 |
 | **Fase 5** | Integrasi Hardware & Fitur Native Android | Belum mulai | **0%** (0/4) | Fase 2, Fase 3 |
 | **Fase 6** | Pencadangan, Tema Dinamis & Rilis Produksi | Belum mulai | **0%** (0/3) | Fase 3, Fase 5 |
-| **TOTAL** | **Keseluruhan Proyek (Fase 0 – Fase 6)** | **Berjalan** | **58.3%** (21/36) | 3/7 fase penuh |
+| **TOTAL** | **Keseluruhan Proyek (Fase 0 – Fase 6)** | **Berjalan** | **66.7%** (24/36) | 3/7 fase penuh |
 
 ---
 
@@ -198,9 +198,9 @@ Acuan riil dari dataset `ecopos-database`: **`ecopos_products.csv`** (**5.193 ba
 ---
 
 ### Fase 3 — Backend Pusat Cloudflare (Workers + D1 + R2) & Multi-Device Sync
-- [ ] **3.1** Buat folder `backend/` berisi proyek **Cloudflare Workers** (TypeScript + Hono + Wrangler), buat database **D1** dan bucket **R2** (free tier 10 GB) beserta binding di `wrangler.toml`.
-- [ ] **3.2** Tulis migrasi SQL D1 (`backend/migrations/0001_init.sql`) sesuai skema di Bagian 4.
-- [ ] **3.3** Implementasi **Auth & Pairing Perangkat**:
+- [x] **3.1** Buat folder `backend/` berisi proyek **Cloudflare Workers** (TypeScript + Hono + Wrangler), buat database **D1** dan bucket **R2** (free tier 10 GB) beserta binding di `wrangler.toml`.
+- [x] **3.2** Tulis migrasi SQL D1 (`backend/migrations/0001_init.sql`) sesuai skema di Bagian 4.
+- [x] **3.3** Implementasi **Auth & Pairing Perangkat**:
   - Registrasi/login akun toko + token sesi (disimpan aman di `flutter_secure_storage`).
   - Tambah/hubungkan perangkat kasir baru ke `store_id` yang sama & revoke perangkat bila hilang.
 - [ ] **3.4** Implementasi REST API di Workers:
@@ -301,3 +301,6 @@ Acuan riil dari dataset `ecopos-database`: **`ecopos_products.csv`** (**5.193 ba
 | 2027-01-01 | `2cd00b1` | Fase 2.5 | Perbaikan & penyelesaian `InvoiceNumberGenerator` (`Bawaan`, `Tanggal + Urutan`, `Angka Urut`, override manual, pisah `IN`/`EX`) & `QueueNumberScheduler` (`Harian`/`Mingguan`/`Bulanan`/`Tahunan`/`Jangan atur ulang` + `lastQueueResetAt` persisten) di `lib/domain/numbering_generator.dart`; persistensi `queueNumber` di `TransactionRecord`/`TransactionRepository`/`EcoState`; tampilan antrian nyata di Checkout, Sukses, Struk, & Detail Transaksi; 9 test baru (`68/68` test lulus) |
 | 2027-01-01 | - | Fase 2.6 | Dukungan **satuan pecahan** (`qty` & `stock` `double`, `formatQty`, `parseFlexibleDouble`, sheet qty desimal), **angka desimal harga** (`useDecimal`), **varian produk** (`ProductVariant`, CRUD di `EditProductScreen`, picker di `AddTransactionScreen`, ledger stok per `variantId`), dan **harga grosir** bertingkat (`ProductWholesale`, `effectiveUnitPrice`, badge `Grosir`); persistensi penuh di `ProductRepository`/`CartRepository`/`TransactionRepository`; 6 test baru (`74/74` test lulus) |
 | 2027-01-01 | - | Fase 2.7 | Implementasi `ReportCalculator` (`lib/domain/report_calculator.dart`) untuk periode `Hari Ini`, `Minggu Lalu`, `Bulan Ini`, & `Atur Rentang` (custom); agregasi nyata `Unsettled`, `Pendapatan`, `Pengeluaran`, `Modal`, `Laba`, `topProducts`, & `topCategories`; layar drill-down `ReportTransactionsScreen`, `ReportTopProductsScreen` (pencarian + sort), & `ReportTopCategoriesScreen`; 3 test baru (`77/77` test lulus) — **Fase 2 selesai 100%** |
+| 2027-01-02 | - | Fase 3.1 | Scaffold backend Cloudflare Workers (TypeScript + Hono + Wrangler) di `backend/` dengan binding D1 (`DB`) & R2 (`MEDIA_BUCKET`), endpoint `/` & `/health`, 5 Vitest unit test, verifikasi `wrangler deploy --dry-run` & D1 lokal, serta `flutter analyze` bersih & `78/78` `flutter test` lulus |
+| 2027-01-02 | - | Fase 3.2 | Migrasi SQL D1 `backend/migrations/0001_init.sql` (20 tabel: 5 cloud auth/pairing/idempotency/media + 15 tabel sinkronisasi dengan `store_id`, `server_updated_at`, & index performa katalog 5.000+ produk), metadata `backend/src/schema.ts`, 5 Vitest test migrasi (`10/10` lulus), apply & smoke test SQL lokal D1 (`SUM(delta) = -3`), serta `flutter analyze` bersih & `78/78` `flutter test` lulus |
+| 2027-01-02 | - | Fase 3.3 | Backend auth & pairing perangkat (`backend/src/auth.ts`, `lib/crypto.ts`): register/login akun toko (PBKDF2-SHA256 + JWT HS256), kode pairing 6 karakter berbatas waktu, hubungkan perangkat baru ke `store_id` sama, daftar & revoke perangkat, middleware Bearer token; Flutter `CloudAuthApi`/`CloudAuthController`/`SessionStore` (`flutter_secure_storage`) & layar `AccountScreen` (masuk/daftar/kode pairing, daftar perangkat, cabut, keluar) di menu Lainnya; 8 Vitest test baru (`18/18` lulus), `npm run typecheck` bersih, `flutter analyze` bersih & `93/93` `flutter test` lulus |

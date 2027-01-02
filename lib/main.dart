@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'data/cloud/cloud_auth_api.dart';
+import 'data/cloud/cloud_auth_controller.dart';
+import 'data/cloud/session_store.dart';
 import 'data/local/app_database.dart';
 import 'data/repositories/repositories.dart';
 import 'screens/root_shell.dart';
@@ -28,8 +33,13 @@ Future<void> main() async {
     state = EcoState(
       repositories: repositories,
       closeDatabaseOnDispose: true,
+      auth: CloudAuthController(
+        api: CloudAuthApi(),
+        sessionStore: const SecureSessionStore(),
+      ),
     );
     await state.initialize();
+    unawaited(state.auth.restoreSession());
   }
 
   runApp(EcoApp(state: state, ownsState: state != null));

@@ -1,0 +1,23 @@
+name = "ecopos-api"
+main = "src/index.ts"
+compatibility_date = "2025-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+APP_ENV = "development"
+API_VERSION = "0.1.0"
+SYNC_STRATEGY = "near-realtime-v1"
+MAX_SYNC_BATCH_SIZE = "500"
+
+# Ganti `database_id` setelah menjalankan `npm run cf:d1:create` di akun Cloudflare Anda.
+[[d1_databases]]
+binding = "DB"
+database_name = "ecopos-db"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+# Buat bucket dengan `npm run cf:r2:create` (free tier 10 GB, 0 egress fee).
+[[r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "ecopos-media"
+preview_bucket_name = "ecopos-media-preview"

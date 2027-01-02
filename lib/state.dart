@@ -2,6 +2,7 @@ import 'dart:collection';
 
 import 'package:flutter/material.dart';
 
+import 'data/cloud/cloud_auth_controller.dart';
 import 'data/local/database_seeder.dart';
 import 'data/repositories/repositories.dart';
 import 'domain/numbering_generator.dart';
@@ -15,15 +16,22 @@ import 'theme.dart';
 /// tests), the state initializes synchronously with in-memory defaults from
 /// [DatabaseSeeder] so existing UI flows keep working unchanged.
 class EcoState extends ChangeNotifier {
-  EcoState({EcoRepositories? repositories, bool closeDatabaseOnDispose = false})
-    : _repos = repositories,
-      // ignore: prefer_initializing_formals
-      _closeDatabaseOnDispose = closeDatabaseOnDispose {
+  EcoState({
+    EcoRepositories? repositories,
+    bool closeDatabaseOnDispose = false,
+    CloudAuthController? auth,
+  }) : _repos = repositories,
+       // ignore: prefer_initializing_formals
+       _closeDatabaseOnDispose = closeDatabaseOnDispose,
+       auth = auth ?? CloudAuthController() {
     if (_repos == null) {
       _loadInMemoryDefaults(seedDemoData: true);
       _initialized = true;
     }
   }
+
+  /// Cloud store account & paired-device session state.
+  final CloudAuthController auth;
 
   final EcoRepositories? _repos;
   final bool _closeDatabaseOnDispose;
@@ -172,6 +180,7 @@ class EcoState extends ChangeNotifier {
 
   @override
   void dispose() {
+    auth.dispose();
     if (_closeDatabaseOnDispose && _repos != null) {
       final db = _repos.db;
       _writeQueue.whenComplete(db.close);

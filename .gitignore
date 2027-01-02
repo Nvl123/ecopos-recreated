@@ -49,3 +49,10 @@ app.*.map.json
 .env.*
 !.env.example
 .dev.vars
+.dev.vars.*
+!.dev.vars.example
+
+# Backend (Node / Cloudflare Wrangler)
+node_modules/
+.wrangler/
+/backend/dist/

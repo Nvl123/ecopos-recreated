@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_info.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'account_screen.dart';
 import 'backup_screen.dart';
 import 'customers_screen.dart';
 import 'discounts_screen.dart';
@@ -76,6 +77,11 @@ class MoreScreen extends StatelessWidget {
       'Hubungi Kami',
       Icons.email_rounded,
       builder: (_) => const FaqScreen(),
+    ),
+    _MoreEntry(
+      'Akun & Perangkat',
+      Icons.cloud_sync_rounded,
+      builder: (_) => const AccountScreen(),
     ),
   ];
 
