@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../state.dart';
 import '../theme.dart';
 import 'home_screen.dart';
 import 'more_screen.dart';
@@ -15,8 +16,35 @@ class RootShell extends StatefulWidget {
   State<RootShell> createState() => _RootShellState();
 }
 
-class _RootShellState extends State<RootShell> {
+class _RootShellState extends State<RootShell> with WidgetsBindingObserver {
   int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final sync = EcoScope.read(context).sync;
+    switch (state) {
+      case AppLifecycleState.resumed:
+        sync.onAppResumed();
+      case AppLifecycleState.paused:
+      case AppLifecycleState.detached:
+        sync.stopAutoSync();
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.hidden:
+        break;
+    }
+  }
 
   void _selectTab(int index) {
     if (_index == index) return;

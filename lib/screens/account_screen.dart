@@ -1,13 +1,16 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../data/cloud/cloud_auth_controller.dart';
 import '../data/cloud/cloud_models.dart';
+import '../data/sync/sync_controller.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../utils/format.dart';
 import '../widgets/common.dart';
+import '../widgets/sync_status_badge.dart';
 
 enum _AuthMode { login, register, pair }
 
@@ -197,10 +200,30 @@ class _AccountScreenState extends State<AccountScreen> {
     showEcoSnack(context, 'Berhasil keluar dari akun toko');
   }
 
+  Future<void> _syncNow(SyncController sync) async {
+    final result = await sync.syncNow(manual: true);
+    if (!mounted) return;
+    if (result.success) {
+      showEcoSnack(
+        context,
+        'Sinkronisasi selesai (${result.pushedCount} kirim, ${result.pulledCount} tarik)',
+      );
+    } else if (result.errorMessage != null) {
+      showEcoSnack(context, result.errorMessage!);
+    }
+  }
+
+  Future<void> _copyPairingCode(String code) async {
+    await Clipboard.setData(ClipboardData(text: code));
+    if (!mounted) return;
+    showEcoSnack(context, 'Kode pairing disalin');
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = EcoScope.of(context);
     final auth = state.auth;
+    final sync = state.sync;
 
     return EcoScaffold(
       header: EcoAppBar(
@@ -218,7 +241,7 @@ class _AccountScreenState extends State<AccountScreen> {
             return const Center(child: CircularProgressIndicator());
           }
           if (auth.isSignedIn) {
-            return _buildSignedIn(context, auth);
+            return _buildSignedIn(context, auth, sync);
           }
           return _buildSignedOut(context, auth);
         },
@@ -378,7 +401,11 @@ class _AccountScreenState extends State<AccountScreen> {
     }
   }
 
-  Widget _buildSignedIn(BuildContext context, CloudAuthController auth) {
+  Widget _buildSignedIn(
+    BuildContext context,
+    CloudAuthController auth,
+    SyncController sync,
+  ) {
     final session = auth.session!;
     final store = session.store;
     final currentDevice = auth.currentDevice ?? session.device;
@@ -500,6 +527,60 @@ class _AccountScreenState extends State<AccountScreen> {
             _ErrorBanner(message: error),
           ],
           const SizedBox(height: 18),
+          _SectionLabel('SINKRONISASI'),
+          const SizedBox(height: 8),
+          AnimatedBuilder(
+            animation: sync,
+            builder: (context, _) {
+              final lastAt = sync.lastSyncedAt;
+              return _SurfaceCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        SyncStatusBadge(
+                          key: const ValueKey('account-sync-badge'),
+                          sync: sync,
+                        ),
+                        const Spacer(),
+                        Text(
+                          '${sync.pendingCount} tertunda',
+                          key: const ValueKey('sync-pending-count'),
+                          style: ecoText(
+                            size: 12,
+                            color: EcoColors.textSoft,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      lastAt != null
+                          ? 'Terakhir sinkron: ${formatJamMenit(lastAt)}'
+                          : 'Terakhir sinkron: Belum pernah',
+                      style: ecoText(size: 12.5, color: EcoColors.text),
+                    ),
+                    if (sync.lastError != null) ...[
+                      const SizedBox(height: 10),
+                      _ErrorBanner(message: sync.lastError!),
+                    ],
+                    const SizedBox(height: 12),
+                    EcoPillButton(
+                      key: const ValueKey('sync-now-button'),
+                      label: sync.isSyncing
+                          ? 'MENYINKRONKAN...'
+                          : 'SINKRONKAN SEKARANG',
+                      height: 42,
+                      fontSize: 14,
+                      onTap: sync.isSyncing ? null : () => _syncNow(sync),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 18),
           _SectionLabel('TAMBAH PERANGKAT KASIR'),
           const SizedBox(height: 8),
           _SurfaceCard(
@@ -537,15 +618,28 @@ class _AccountScreenState extends State<AccountScreen> {
                     ),
                     child: Column(
                       children: [
-                        Text(
-                          pairingCode.code,
-                          key: const ValueKey('pairing-code-value'),
-                          style: ecoText(
-                            size: 27,
-                            weight: FontWeight.w700,
-                            color: EcoColors.blueDark,
-                            letterSpacing: 5,
-                          ),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              pairingCode.code,
+                              key: const ValueKey('pairing-code-value'),
+                              style: ecoText(
+                                size: 27,
+                                weight: FontWeight.w700,
+                                color: EcoColors.blueDark,
+                                letterSpacing: 5,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            EcoIconButton(
+                              key: const ValueKey('pairing-copy-button'),
+                              icon: Icons.copy_rounded,
+                              tooltip: 'Salin kode pairing',
+                              color: EcoColors.blueDark,
+                              onTap: () => _copyPairingCode(pairingCode.code),
+                            ),
+                          ],
                         ),
                         const SizedBox(height: 4),
                         Text(

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'data/cloud/cloud_auth_controller.dart';
 import 'data/local/database_seeder.dart';
 import 'data/repositories/repositories.dart';
+import 'data/sync/sync_controller.dart';
 import 'domain/numbering_generator.dart';
 import 'domain/pricing_calculator.dart';
 import 'models.dart';
@@ -20,10 +21,17 @@ class EcoState extends ChangeNotifier {
     EcoRepositories? repositories,
     bool closeDatabaseOnDispose = false,
     CloudAuthController? auth,
+    SyncController? sync,
   }) : _repos = repositories,
        // ignore: prefer_initializing_formals
        _closeDatabaseOnDispose = closeDatabaseOnDispose,
        auth = auth ?? CloudAuthController() {
+    this.sync = sync ??
+        SyncController(
+          auth: this.auth,
+          repositories: _repos,
+          onRemoteDataApplied: reloadFromDatabase,
+        );
     if (_repos == null) {
       _loadInMemoryDefaults(seedDemoData: true);
       _initialized = true;
@@ -32,6 +40,9 @@ class EcoState extends ChangeNotifier {
 
   /// Cloud store account & paired-device session state.
   final CloudAuthController auth;
+
+  /// Multi-device near-realtime sync engine (Opsi 1).
+  late final SyncController sync;
 
   final EcoRepositories? _repos;
   final bool _closeDatabaseOnDispose;
@@ -162,6 +173,7 @@ class EcoState extends ChangeNotifier {
     _writeQueue = _writeQueue.then((_) async {
       try {
         await action(repos);
+        sync.notifyLocalChange();
       } catch (error, stackTrace) {
         FlutterError.reportError(
           FlutterErrorDetails(
@@ -180,6 +192,7 @@ class EcoState extends ChangeNotifier {
 
   @override
   void dispose() {
+    sync.dispose();
     auth.dispose();
     if (_closeDatabaseOnDispose && _repos != null) {
       final db = _repos.db;

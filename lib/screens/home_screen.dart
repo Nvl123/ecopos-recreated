@@ -6,6 +6,8 @@ import '../theme.dart';
 import '../utils/format.dart';
 import '../widgets/artwork.dart';
 import '../widgets/common.dart';
+import '../widgets/sync_status_badge.dart';
+import 'account_screen.dart';
 import 'add_transaction_screen.dart';
 import 'manual_transaction_screen.dart';
 
@@ -35,26 +37,61 @@ class HomeScreen extends StatelessWidget {
     showEcoSnack(context, '$label ${formatRupiah(record.total)} disimpan');
   }
 
+  Future<void> _handleSyncBadgeTap(BuildContext context, EcoState state) async {
+    if (!state.auth.isSignedIn) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const AccountScreen()),
+      );
+      return;
+    }
+    final result = await state.sync.syncNow(manual: true);
+    if (!context.mounted) return;
+    if (!result.success && result.errorMessage != null) {
+      showEcoSnack(context, result.errorMessage!);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = EcoScope.of(context);
 
     return ColoredBox(
       color: EcoColors.bg,
-      child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14.5, 16, 14.5, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Padding(
-                    padding: EdgeInsets.only(left: 1.5),
-                    child: EcoLogo(width: 112),
-                  ),
-                  const SizedBox(height: 19),
+      child: RefreshIndicator(
+        color: EcoColors.greenDeep,
+        onRefresh: () async {
+          if (!state.auth.isSignedIn) return;
+          final result = await state.sync.syncNow(manual: true);
+          if (!context.mounted) return;
+          if (!result.success && result.errorMessage != null) {
+            showEcoSnack(context, result.errorMessage!);
+          }
+        },
+        child: SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14.5, 16, 14.5, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Padding(
+                          padding: EdgeInsets.only(left: 1.5),
+                          child: EcoLogo(width: 112),
+                        ),
+                        const Spacer(),
+                        SyncStatusBadge(
+                          key: const ValueKey('home-sync-badge'),
+                          sync: state.sync,
+                          onTap: () => _handleSyncBadgeTap(context, state),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 19),
                   Row(
                     children: [
                       Expanded(
@@ -104,6 +141,7 @@ class HomeScreen extends StatelessWidget {
             const SizedBox(height: 28),
           ],
         ),
+      ),
       ),
     );
   }

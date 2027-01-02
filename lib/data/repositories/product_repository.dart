@@ -660,7 +660,6 @@ class ProductRepository {
             .write(
           ProductVariantsCompanion(
             stock: Value(vRow.stock + delta),
-            updatedAt: Value(ts),
           ),
         );
       } else {
@@ -674,7 +673,6 @@ class ProductRepository {
             .write(
           ProductsCompanion(
             stock: Value(nextStock),
-            updatedAt: Value(ts),
           ),
         );
       }

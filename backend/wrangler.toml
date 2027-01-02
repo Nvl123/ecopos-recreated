@@ -4,7 +4,7 @@ compatibility_date = "2025-12-01"
 compatibility_flags = ["nodejs_compat"]
 
 [vars]
-APP_ENV = "development"
+APP_ENV = "production"
 API_VERSION = "0.1.0"
 SYNC_STRATEGY = "near-realtime-v1"
 MAX_SYNC_BATCH_SIZE = "500"
@@ -13,7 +13,7 @@ MAX_SYNC_BATCH_SIZE = "500"
 [[d1_databases]]
 binding = "DB"
 database_name = "ecopos-db"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "32cf1a08-8146-4204-96b4-86fc738d89a3"
 migrations_dir = "migrations"
 
 # Buat bucket dengan `npm run cf:r2:create` (free tier 10 GB, 0 egress fee).

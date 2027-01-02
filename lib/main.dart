@@ -9,6 +9,8 @@ import 'data/cloud/cloud_auth_controller.dart';
 import 'data/cloud/session_store.dart';
 import 'data/local/app_database.dart';
 import 'data/repositories/repositories.dart';
+import 'data/sync/connectivity_monitor.dart';
+import 'data/sync/sync_controller.dart';
 import 'screens/root_shell.dart';
 import 'screens/splash_screen.dart';
 import 'state.dart';
@@ -30,16 +32,26 @@ Future<void> main() async {
   if (!kIsWeb) {
     final db = AppDatabase();
     final repositories = EcoRepositories(db);
-    state = EcoState(
+    final auth = CloudAuthController(
+      api: CloudAuthApi(),
+      sessionStore: const SecureSessionStore(),
+    );
+    late final EcoState appState;
+    final sync = SyncController(
+      auth: auth,
+      repositories: repositories,
+      connectivity: PluginConnectivityMonitor(),
+      onRemoteDataApplied: () => appState.reloadFromDatabase(),
+    );
+    appState = EcoState(
       repositories: repositories,
       closeDatabaseOnDispose: true,
-      auth: CloudAuthController(
-        api: CloudAuthApi(),
-        sessionStore: const SecureSessionStore(),
-      ),
+      auth: auth,
+      sync: sync,
     );
+    state = appState;
     await state.initialize();
-    unawaited(state.auth.restoreSession());
+    unawaited(state.auth.restoreSession().then((_) => sync.startAutoSync()));
   }
 
   runApp(EcoApp(state: state, ownsState: state != null));

@@ -298,7 +298,6 @@ class TransactionRepository {
               )..where((t) => t.id.equals(vId))).write(
                 ProductVariantsCompanion(
                   stock: Value(vRow.stock + delta),
-                  updatedAt: Value(ts),
                 ),
               );
               final smId = newId();
@@ -340,7 +339,6 @@ class TransactionRepository {
             )..where((t) => t.id.equals(prodRow.id))).write(
               ProductsCompanion(
                 stock: Value(prodRow.stock + delta),
-                updatedAt: Value(ts),
               ),
             );
             final smId = newId();
@@ -456,7 +454,6 @@ class TransactionRepository {
             )..where((t) => t.id.equals(vId))).write(
               ProductVariantsCompanion(
                 stock: Value(vRow.stock + delta),
-                updatedAt: Value(ts),
               ),
             );
             final smId = newId();
@@ -502,7 +499,6 @@ class TransactionRepository {
           await (db.update(db.products)..where((t) => t.id.equals(pid))).write(
             ProductsCompanion(
               stock: Value(prodRow.stock + delta),
-              updatedAt: Value(ts),
             ),
           );
           final smId = newId();

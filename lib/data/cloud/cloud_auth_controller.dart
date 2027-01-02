@@ -217,6 +217,14 @@ class CloudAuthController extends ChangeNotifier {
     await _clearSession(notify: true);
   }
 
+  /// Clears a revoked/expired session reported by background API calls (e.g.
+  /// `401` during sync) so the UI prompts the user to sign in again.
+  Future<void> handleUnauthorized() async {
+    if (_session == null) return;
+    _errorMessage = 'Sesi perangkat telah berakhir. Silakan masuk kembali.';
+    await _clearSession(notify: true);
+  }
+
   Future<bool> _perform(Future<void> Function() action) async {
     if (_busy) return false;
     _busy = true;
